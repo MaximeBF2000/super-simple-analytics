@@ -8,7 +8,7 @@ import { parseDateRange } from '../utils/dateRange.js'
 export async function getOverview(req, res) {
   try {
     const { id } = req.params
-    const { from, to } = parseDateRange(req)
+    const { from, to, hoursDiff } = parseDateRange(req)
 
     // Vérifier que le site existe et appartient à l'utilisateur
     const site = await db.getAsync(
@@ -21,10 +21,11 @@ export async function getOverview(req, res) {
     }
 
     // pageviews_total
+    // Utiliser >= et <= au lieu de BETWEEN pour être plus explicite
     const pageviewsResult = await db.getAsync(
       `SELECT COUNT(*) as total 
        FROM pageviews 
-       WHERE site_id = ? AND occurred_at BETWEEN ? AND ?`,
+       WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?`,
       [id, from, to]
     )
     const pageviews_total = pageviewsResult?.total || 0
@@ -33,7 +34,7 @@ export async function getOverview(req, res) {
     const sessionsResult = await db.getAsync(
       `SELECT SUM(is_unique_session) as total 
        FROM pageviews 
-       WHERE site_id = ? AND occurred_at BETWEEN ? AND ?`,
+       WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?`,
       [id, from, to]
     )
     const sessions_total = sessionsResult?.total || 0
@@ -41,17 +42,38 @@ export async function getOverview(req, res) {
     // visitors_total (pour V1 = sessions_total)
     const visitors_total = sessions_total
 
-    // timeseries (pageviews par jour)
-    const timeseries = await db.allAsync(
-      `SELECT 
-         date(occurred_at) as date,
-         COUNT(*) as pageviews
-       FROM pageviews
-       WHERE site_id = ? AND occurred_at BETWEEN ? AND ?
-       GROUP BY date(occurred_at)
-       ORDER BY date ASC`,
-      [id, from, to]
-    )
+    // timeseries : par heure si intervalle ≤ 48h, sinon par jour
+    // Utiliser hoursDiff calculé dans parseDateRange
+    let timeseries
+
+    console.log(`[DEBUG] hoursDiff: ${hoursDiff}, from: ${from}, to: ${to}`)
+
+    if (hoursDiff <= 48) {
+      // Grouper par heure
+      timeseries = await db.allAsync(
+        `SELECT 
+           strftime('%Y-%m-%d %H:00:00', occurred_at) as date,
+           COUNT(*) as pageviews
+         FROM pageviews
+         WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?
+         GROUP BY strftime('%Y-%m-%d %H:00:00', occurred_at)
+         ORDER BY date ASC`,
+        [id, from, to]
+      )
+      console.log(`[DEBUG] Hourly timeseries (${timeseries.length} points):`, timeseries)
+    } else {
+      // Grouper par jour
+      timeseries = await db.allAsync(
+        `SELECT 
+           date(occurred_at) as date,
+           COUNT(*) as pageviews
+         FROM pageviews
+         WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?
+         GROUP BY date(occurred_at)
+         ORDER BY date ASC`,
+        [id, from, to]
+      )
+    }
 
     res.json({
       pageviews_total,
@@ -93,21 +115,21 @@ export async function getBreakdown(req, res) {
          url_path as path,
          COUNT(*) as views
        FROM pageviews
-       WHERE site_id = ? AND occurred_at BETWEEN ? AND ?
+       WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?
        GROUP BY url_path
        ORDER BY views DESC
        LIMIT 50`,
       [id, from, to]
     )
 
-    // top_referrers
+    // top_referrers (inclure "Unknown" pour les referrers NULL)
     const topReferrers = await db.allAsync(
       `SELECT 
-         referrer_domain,
+         COALESCE(referrer_domain, 'Unknown') as referrer_domain,
          COUNT(*) as views
        FROM pageviews
-       WHERE site_id = ? AND occurred_at BETWEEN ? AND ? AND referrer_domain IS NOT NULL
-       GROUP BY referrer_domain
+       WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?
+       GROUP BY COALESCE(referrer_domain, 'Unknown')
        ORDER BY views DESC
        LIMIT 50`,
       [id, from, to]
@@ -119,7 +141,7 @@ export async function getBreakdown(req, res) {
          device_type as type,
          COUNT(*) as views
        FROM pageviews
-       WHERE site_id = ? AND occurred_at BETWEEN ? AND ?
+       WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?
        GROUP BY device_type
        ORDER BY views DESC`,
       [id, from, to]
@@ -131,7 +153,7 @@ export async function getBreakdown(req, res) {
          os,
          COUNT(*) as views
        FROM pageviews
-       WHERE site_id = ? AND occurred_at BETWEEN ? AND ? AND os IS NOT NULL
+       WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ? AND os IS NOT NULL
        GROUP BY os
        ORDER BY views DESC
        LIMIT 20`,
@@ -144,7 +166,7 @@ export async function getBreakdown(req, res) {
          browser,
          COUNT(*) as views
        FROM pageviews
-       WHERE site_id = ? AND occurred_at BETWEEN ? AND ? AND browser IS NOT NULL
+       WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ? AND browser IS NOT NULL
        GROUP BY browser
        ORDER BY views DESC
        LIMIT 20`,

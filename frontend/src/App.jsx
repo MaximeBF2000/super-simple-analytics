@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext.jsx'
+import { DarkModeProvider } from './context/DarkModeContext.jsx'
 import { PrivateRoute } from './components/PrivateRoute.jsx'
 import { DashboardLayout } from './components/DashboardLayout.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
@@ -8,8 +9,9 @@ import { SiteDashboardPage } from './pages/SiteDashboardPage.jsx'
 
 function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <DarkModeProvider>
+      <AuthProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route
@@ -26,7 +28,8 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
-    </AuthProvider>
+      </AuthProvider>
+    </DarkModeProvider>
   )
 }
 

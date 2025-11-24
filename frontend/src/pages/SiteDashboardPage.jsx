@@ -6,19 +6,20 @@ import { DateRangePicker } from '../components/DateRangePicker.jsx'
 import { KpiCard } from '../components/KpiCard.jsx'
 import { TrafficLineChart } from '../components/TrafficLineChart.jsx'
 import { TrackingSnippet } from '../components/TrackingSnippet.jsx'
+import { toLocalISOString } from '../utils/dateFormat.js'
 
 export function SiteDashboardPage() {
   const { siteId } = useParams()
   const [site, setSite] = useState(null)
   const [dateRange, setDateRange] = useState(() => {
     // Par défaut : aujourd'hui (0h00 à maintenant)
-    const to = new Date()
-    to.setHours(23, 59, 59, 999)
-    const from = new Date()
+    const now = new Date()
+    const from = new Date(now)
     from.setHours(0, 0, 0, 0)
+    // S'assurer que 'to' est bien maintenant, pas la fin de journée
     return {
-      from: from.toISOString().split('T')[0],
-      to: to.toISOString().split('T')[0],
+      from: toLocalISOString(from),
+      to: toLocalISOString(now),
     }
   })
   const [overview, setOverview] = useState(null)
@@ -68,21 +69,21 @@ export function SiteDashboardPage() {
       : '0.00'
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
       <div className="max-w-7xl mx-auto px-6 py-8">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            {site?.name || 'Chargement...'}
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+            {site?.name || 'Loading...'}
           </h1>
           {site && (
             <div className="flex items-center gap-4">
-              <div className="text-sm text-gray-600">
-                <span className="font-mono bg-gray-100 px-3 py-1.5 rounded-lg text-xs">
+              <div className="text-sm text-gray-600 dark:text-gray-400">
+                <span className="font-mono bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100 px-3 py-1.5 rounded-lg text-xs">
                   {site.tracking_id}
                 </span>
               </div>
-              <div className="text-sm text-gray-500">{site.domain}</div>
+              <div className="text-sm text-gray-500 dark:text-gray-400">{site.domain}</div>
             </div>
           )}
         </div>
@@ -101,15 +102,15 @@ export function SiteDashboardPage() {
 
         {loading ? (
           <div className="text-center py-16">
-            <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-            <p className="mt-4 text-gray-500">Chargement des données...</p>
+            <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 dark:border-blue-500"></div>
+            <p className="mt-4 text-gray-500 dark:text-gray-400">Loading data...</p>
           </div>
         ) : (
           <>
             {/* KPI Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
               <KpiCard
-                label="Vues de page"
+                label="Page Views"
                 value={overview?.pageviews_total?.toLocaleString() || '0'}
               />
               <KpiCard
@@ -117,19 +118,19 @@ export function SiteDashboardPage() {
                 value={overview?.sessions_total?.toLocaleString() || '0'}
               />
               <KpiCard
-                label="Visiteurs"
+                label="Visitors"
                 value={overview?.visitors_total?.toLocaleString() || '0'}
               />
               <KpiCard
-                label="Pages / visite"
+                label="Pages / Visit"
                 value={pagesPerVisit}
               />
             </div>
 
             {/* Graphique */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8">
-              <h2 className="text-lg font-semibold text-gray-900 mb-6">
-                Trafic dans le temps
+            <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6 mb-8">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
+                Traffic Over Time
               </h2>
               <TrafficLineChart data={overview?.timeseries || []} />
             </div>
@@ -137,27 +138,27 @@ export function SiteDashboardPage() {
             {/* Top Pages et Top Referrers */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
               {/* Top Pages */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 mb-6">
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
                   Top Pages
                 </h2>
                 {breakdown?.top_pages && breakdown.top_pages.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b border-gray-200">
-                          <th className="text-left py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                        <tr className="border-b border-gray-200 dark:border-gray-700">
+                          <th className="text-left py-3 text-gray-600 dark:text-gray-400 font-semibold text-xs uppercase tracking-wider">
                             Page
                           </th>
-                          <th className="text-right py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                          <th className="text-right py-3 text-gray-600 dark:text-gray-400 font-semibold text-xs uppercase tracking-wider">
                             Vues
                           </th>
-                          <th className="text-right py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                          <th className="text-right py-3 text-gray-600 dark:text-gray-400 font-semibold text-xs uppercase tracking-wider">
                             %
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100">
+                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                         {breakdown.top_pages.map((page, index) => {
                           const percentage =
                             overview?.pageviews_total > 0
@@ -167,14 +168,14 @@ export function SiteDashboardPage() {
                                 ).toFixed(1)
                               : '0.0'
                           return (
-                            <tr key={index} className="hover:bg-gray-50 transition-colors">
-                              <td className="py-3 text-gray-900 font-mono text-xs">
+                            <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                              <td className="py-3 text-gray-900 dark:text-gray-100 font-mono text-xs">
                                 {page.path}
                               </td>
-                              <td className="py-3 text-right text-gray-700 font-medium">
+                              <td className="py-3 text-right text-gray-700 dark:text-gray-300 font-medium">
                                 {page.views.toLocaleString()}
                               </td>
-                              <td className="py-3 text-right text-gray-500">
+                              <td className="py-3 text-right text-gray-500 dark:text-gray-400">
                                 {percentage}%
                               </td>
                             </tr>
@@ -184,37 +185,37 @@ export function SiteDashboardPage() {
                     </table>
                   </div>
                 ) : (
-                  <div className="text-center py-12 text-gray-400">
-                    Aucune donnée pour cette période
+                  <div className="text-center py-12 text-gray-400 dark:text-gray-500">
+                    No data for this period
                   </div>
                 )}
               </div>
 
               {/* Top Referrers */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 mb-6">
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
                   Top Referrers
                 </h2>
                 {breakdown?.top_referrers && breakdown.top_referrers.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b border-gray-200">
-                          <th className="text-left py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
-                            Domaine
+                        <tr className="border-b border-gray-200 dark:border-gray-700">
+                          <th className="text-left py-3 text-gray-600 dark:text-gray-400 font-semibold text-xs uppercase tracking-wider">
+                            Domain
                           </th>
-                          <th className="text-right py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
-                            Vues
+                          <th className="text-right py-3 text-gray-600 dark:text-gray-400 font-semibold text-xs uppercase tracking-wider">
+                            Views
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100">
+                      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                         {breakdown.top_referrers.map((referrer, index) => (
-                          <tr key={index} className="hover:bg-gray-50 transition-colors">
-                            <td className="py-3 text-gray-900">
+                          <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                            <td className="py-3 text-gray-900 dark:text-gray-100">
                               {referrer.referrer_domain}
                             </td>
-                            <td className="py-3 text-right text-gray-700 font-medium">
+                            <td className="py-3 text-right text-gray-700 dark:text-gray-300 font-medium">
                               {referrer.views.toLocaleString()}
                             </td>
                           </tr>
@@ -223,8 +224,8 @@ export function SiteDashboardPage() {
                     </table>
                   </div>
                 ) : (
-                  <div className="text-center py-12 text-gray-400">
-                    Aucune donnée pour cette période
+                  <div className="text-center py-12 text-gray-400 dark:text-gray-500">
+                    No data for this period
                   </div>
                 )}
               </div>
@@ -233,9 +234,9 @@ export function SiteDashboardPage() {
             {/* Device, OS, Browser Breakdown */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
               {/* Device Breakdown */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 mb-6">
-                  Appareils
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
+                  Devices
                 </h2>
                 {breakdown?.devices && breakdown.devices.length > 0 ? (
                   <div className="space-y-4">
@@ -250,16 +251,16 @@ export function SiteDashboardPage() {
                       return (
                         <div key={index}>
                           <div className="flex justify-between text-sm mb-2">
-                            <span className="text-gray-700 capitalize font-medium">
+                            <span className="text-gray-700 dark:text-gray-300 capitalize font-medium">
                               {device.type}
                             </span>
-                            <span className="text-gray-600">
+                            <span className="text-gray-600 dark:text-gray-400">
                               {device.views.toLocaleString()} ({percentage}%)
                             </span>
                           </div>
-                          <div className="w-full bg-gray-100 rounded-full h-2.5">
+                          <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-2.5">
                             <div
-                              className="bg-blue-600 h-2.5 rounded-full transition-all"
+                              className="bg-blue-600 dark:bg-blue-500 h-2.5 rounded-full transition-all"
                               style={{ width: `${percentage}%` }}
                             />
                           </div>
@@ -268,16 +269,16 @@ export function SiteDashboardPage() {
                     })}
                   </div>
                 ) : (
-                  <div className="text-center py-8 text-gray-400 text-sm">
-                    Aucune donnée
+                  <div className="text-center py-8 text-gray-400 dark:text-gray-500 text-sm">
+                    No data
                   </div>
                 )}
               </div>
 
               {/* OS Breakdown */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 mb-6">
-                  Systèmes d'exploitation
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
+                  Operating Systems
                 </h2>
                 {breakdown?.os && breakdown.os.length > 0 ? (
                   <div className="space-y-3">
@@ -289,16 +290,16 @@ export function SiteDashboardPage() {
                       return (
                         <div key={index}>
                           <div className="flex justify-between text-sm mb-1.5">
-                            <span className="text-gray-700 font-medium truncate pr-2">
+                            <span className="text-gray-700 dark:text-gray-300 font-medium truncate pr-2">
                               {os.name}
                             </span>
-                            <span className="text-gray-600 whitespace-nowrap">
+                            <span className="text-gray-600 dark:text-gray-400 whitespace-nowrap">
                               {os.views.toLocaleString()}
                             </span>
                           </div>
-                          <div className="w-full bg-gray-100 rounded-full h-2">
+                          <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-2">
                             <div
-                              className="bg-green-600 h-2 rounded-full transition-all"
+                              className="bg-green-600 dark:bg-green-500 h-2 rounded-full transition-all"
                               style={{ width: `${percentage}%` }}
                             />
                           </div>
@@ -307,16 +308,16 @@ export function SiteDashboardPage() {
                     })}
                   </div>
                 ) : (
-                  <div className="text-center py-8 text-gray-400 text-sm">
-                    Aucune donnée
+                  <div className="text-center py-8 text-gray-400 dark:text-gray-500 text-sm">
+                    No data
                   </div>
                 )}
               </div>
 
               {/* Browser Breakdown */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 mb-6">
-                  Navigateurs
+              <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
+                  Browsers
                 </h2>
                 {breakdown?.browsers && breakdown.browsers.length > 0 ? (
                   <div className="space-y-3">
@@ -331,16 +332,16 @@ export function SiteDashboardPage() {
                       return (
                         <div key={index}>
                           <div className="flex justify-between text-sm mb-1.5">
-                            <span className="text-gray-700 font-medium truncate pr-2">
+                            <span className="text-gray-700 dark:text-gray-300 font-medium truncate pr-2">
                               {browser.name}
                             </span>
-                            <span className="text-gray-600 whitespace-nowrap">
+                            <span className="text-gray-600 dark:text-gray-400 whitespace-nowrap">
                               {browser.views.toLocaleString()}
                             </span>
                           </div>
-                          <div className="w-full bg-gray-100 rounded-full h-2">
+                          <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-2">
                             <div
-                              className="bg-purple-600 h-2 rounded-full transition-all"
+                              className="bg-purple-600 dark:bg-purple-500 h-2 rounded-full transition-all"
                               style={{ width: `${percentage}%` }}
                             />
                           </div>
@@ -349,8 +350,8 @@ export function SiteDashboardPage() {
                     })}
                   </div>
                 ) : (
-                  <div className="text-center py-8 text-gray-400 text-sm">
-                    Aucune donnée
+                  <div className="text-center py-8 text-gray-400 dark:text-gray-500 text-sm">
+                    No data
                   </div>
                 )}
               </div>

@@ -12,41 +12,50 @@ export function parseDateRange(req) {
   const defaultTo = new Date(now)
   defaultTo.setHours(23, 59, 59, 999) // Fin de journée
 
-  let from = req.query.from
-  let to = req.query.to
+  let fromStr = req.query.from
+  let toStr = req.query.to
+  let from = defaultFrom
+  let to = defaultTo
 
   // Parser from
-  if (from) {
+  if (fromStr) {
     try {
-      const fromDate = new Date(from)
+      // Parser la date ISO et utiliser les valeurs UTC pour éviter les problèmes de timezone
+      const fromDate = new Date(fromStr)
       if (isNaN(fromDate.getTime())) {
         from = defaultFrom
       } else {
-        from = fromDate
-        from.setHours(0, 0, 0, 0)
+        // Utiliser les valeurs locales (pas UTC) car SQLite stocke en local
+        from = new Date(fromDate.getTime())
+        // Ne pas forcer les heures si c'est une date ISO complète (avec heures)
+        // Seulement si c'est juste une date (YYYY-MM-DD)
+        if (!fromStr.includes('T') && !fromStr.includes(' ')) {
+          from.setHours(0, 0, 0, 0)
+        }
       }
     } catch (e) {
       from = defaultFrom
     }
-  } else {
-    from = defaultFrom
   }
 
   // Parser to
-  if (to) {
+  if (toStr) {
     try {
-      const toDate = new Date(to)
+      const toDate = new Date(toStr)
       if (isNaN(toDate.getTime())) {
         to = defaultTo
       } else {
-        to = toDate
-        to.setHours(23, 59, 59, 999)
+        // Utiliser les valeurs locales (pas UTC) car SQLite stocke en local
+        to = new Date(toDate.getTime())
+        // Ne pas forcer les heures si c'est une date ISO complète (avec heures)
+        // Seulement si c'est juste une date (YYYY-MM-DD)
+        if (!toStr.includes('T') && !toStr.includes(' ')) {
+          to.setHours(23, 59, 59, 999)
+        }
       }
     } catch (e) {
       to = defaultTo
     }
-  } else {
-    to = defaultTo
   }
 
   // Vérifier que from < to
@@ -76,9 +85,13 @@ export function parseDateRange(req) {
     return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
   }
 
+  // Calculer la différence en heures pour déterminer si on doit grouper par heure
+  const hoursDiff = (to - from) / (1000 * 60 * 60)
+
   return {
     from: formatDate(from),
-    to: formatDate(to)
+    to: formatDate(to),
+    hoursDiff // Ajouter pour déterminer le groupement
   }
 }
 
