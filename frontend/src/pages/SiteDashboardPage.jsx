@@ -136,7 +136,10 @@ export function SiteDashboardPage() {
                 label="Visitors"
                 value={overview?.visitors_total?.toLocaleString() || '0'}
               />
-              <KpiCard label="Pages / Visit" value={uniquePagesPerSession} />
+              <KpiCard
+                label="Pages / Visit (avg.)"
+                value={uniquePagesPerSession}
+              />
             </div>
 
             {/* Graphique */}
