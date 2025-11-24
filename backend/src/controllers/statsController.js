@@ -371,3 +371,67 @@ export async function getEvents(req, res) {
     res.status(500).json({ error: 'Internal server error' })
   }
 }
+
+/**
+ * Récupère les données de géolocalisation pour la vue Map
+ * GET /api/sites/:id/stats/map
+ */
+export async function getMapData(req, res) {
+  try {
+    const { id } = req.params
+    const { from, to } = parseDateRange(req)
+
+    // Vérifier que le site existe et appartient à l'utilisateur
+    const site = await db.getAsync(
+      'SELECT id FROM sites WHERE id = ? AND user_id = ?',
+      [id, req.user.id]
+    )
+
+    if (!site) {
+      return res.status(404).json({ error: 'Site not found' })
+    }
+
+    // Récupérer les pageviews avec géolocalisation (latitude et longitude non null)
+    const locations = await db.allAsync(
+      `SELECT 
+        latitude,
+        longitude,
+        ip_city,
+        ip_country,
+        ip_region,
+        device_type,
+        os,
+        browser,
+        occurred_at,
+        url_path,
+        visitor_id
+      FROM pageviews
+      WHERE site_id = ? 
+        AND occurred_at >= ? 
+        AND occurred_at <= ?
+        AND latitude IS NOT NULL 
+        AND longitude IS NOT NULL
+      ORDER BY occurred_at DESC`,
+      [id, from, to]
+    )
+
+    res.json({
+      locations: locations.map(row => ({
+        latitude: row.latitude,
+        longitude: row.longitude,
+        city: row.ip_city,
+        country: row.ip_country,
+        region: row.ip_region,
+        device_type: row.device_type,
+        os: row.os,
+        browser: row.browser,
+        occurred_at: row.occurred_at,
+        url_path: row.url_path,
+        visitor_id: row.visitor_id
+      }))
+    })
+  } catch (error) {
+    console.error('Get map data error:', error)
+    res.status(500).json({ error: 'Internal server error' })
+  }
+}

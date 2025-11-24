@@ -40,5 +40,16 @@ export const statsApi = {
     )
     return response.data
   },
+
+  getMapData: async (siteId, from, to) => {
+    const params = new URLSearchParams()
+    if (from) params.append('from', from)
+    if (to) params.append('to', to)
+    
+    const response = await client.get(
+      `/api/sites/${siteId}/stats/map?${params.toString()}`
+    )
+    return response.data
+  },
 }
 
