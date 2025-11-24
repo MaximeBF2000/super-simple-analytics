@@ -49,8 +49,6 @@ Copiez `.env.example` vers `.env` à la racine du projet et configurez les varia
 - `npm run dev` : Lance le serveur en mode développement avec le mode watch intégré de Node.js
 - `npm start` : Lance le serveur en mode production
 
-**Note** : Le projet utilise les ES modules (import/export) et le mode watch intégré de Node.js (--watch).
-
 ### Frontend
 
 - `npm run dev` : Lance le serveur de développement Vite
@@ -78,4 +76,3 @@ Pour tester l'application complètement, consultez le fichier **[TESTING_GUIDE.m
 3. **Login :** Ouvrez `http://localhost:5173` et connectez-vous avec :
    - Email: `admin@example.com`
    - Password: `admin1234`
-
