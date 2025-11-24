@@ -1,0 +1,17 @@
+import express from 'express'
+import { authMiddleware } from '../middleware/authMiddleware.js'
+import { getOverview, getBreakdown } from '../controllers/statsController.js'
+
+const router = express.Router()
+
+// Toutes les routes nécessitent une authentification
+router.use(authMiddleware)
+
+// GET /api/sites/:id/stats/overview
+router.get('/:id/stats/overview', getOverview)
+
+// GET /api/sites/:id/stats/breakdown
+router.get('/:id/stats/breakdown', getBreakdown)
+
+export default router
+

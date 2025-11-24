@@ -1,0 +1,421 @@
+1. Vision & scope
+
+But : un outil d’analytics minimaliste pour sites web, auto-hébergeable, facile à lancer en local ou sur un VPS, capable d’encaisser ~20k visiteurs (par jour / mois, peu importe, on reste dans l’ordre de grandeur « petit/moyen »).
+
+Philosophie :
+
+Setup ultra simple (git clone, config .env, npm start).
+
+Une seule interface principale : un dashboard par site, clair et lisible.
+
+Focus sur quelques métriques clés, pas un Google Analytics bis.
+
+Respect de la vie privée (pas besoin de cookies pour une V1, pas de PII).
+
+Non-objectifs (V1) :
+
+Pas de funnels, pas de heatmaps, pas de events custom complexes.
+
+Pas de multi-tenant ultra avancé, pas de RBAC complexe.
+
+Pas de realtime hardcore (un simple quasi-realtime avec rafraîchissement périodique suffit).
+
+2. Tech stack proposée
+   Backend
+
+Node.js + Express.js
+
+SQLite (fichier .db) pour la V1 :
+
+Suffisant pour le volume envisagé si on indexe correctement.
+
+Hyper simple à déployer (pas de serveur DB externe).
+
+Option V2 : possibilité de migrer vers PostgreSQL ou ClickHouse si besoin.
+
+Frontend
+
+React + TailwindCSS + Vite
+
+Shadcn UI / Shadcn Charts
+
+3. Modèle de données (MVP)
+
+3.1. Table users (optionnel si auth basique)
+
+Pour une V1 tu peux même faire un seul utilisateur en config, mais je spécifie la version « propre ».
+
+users
+
+- id (INTEGER, PK, autoincrement)
+- email (TEXT, unique)
+- password_hash (TEXT)
+- created_at (DATETIME)
+
+  3.2. Table sites
+
+sites
+
+- id (INTEGER, PK, autoincrement)
+- user_id (INTEGER, FK -> users.id)
+- name (TEXT)
+- domain (TEXT) // ex: "example.com"
+- tracking_id (TEXT, unique) // ex: "site_ABC123"
+- created_at (DATETIME)
+
+  3.3. Table pageviews
+
+On va faire ultra simple : une ligne = un hit.
+
+pageviews
+
+- id (INTEGER, PK, autoincrement)
+- site_id (INTEGER, FK -> sites.id, index)
+- occurred_at (DATETIME, index)
+- url_path (TEXT, index) // "/pricing"
+- referrer (TEXT) // brut
+- referrer_domain (TEXT, index) // "google.com"
+- user_agent (TEXT)
+- device_type (TEXT) // "mobile", "desktop", "tablet", "unknown"
+- country (TEXT, nullable) // optionnel, si ajouté plus tard via lookup
+- session_id (TEXT, nullable) // généré côté client (localStorage) ou token "visite"
+- is_unique_session (INTEGER 0/1) // marquer le premier hit de la session
+- ip_hash (TEXT, nullable) // hash IP+UA+jour pour uniques journaliers (non ré-identifiable)
+
+Remarque :
+
+On commence sans table sessions pour garder le schema simple.
+
+Les métriques agrégées sont calculées par des requêtes SQL (avec index sur site_id, occurred_at, url_path, referrer_domain).
+
+4. Fonctionnalités (MVP)
+   4.1. Côté tracking
+
+Snippet JS à inclure sur le site :
+
+Type <script src="https://your-analytics.com/tracker.js" data-tracking-id="site_ABC123" defer></script>
+
+Le script envoie un POST /collect avec :
+
+tracking_id
+
+url_path
+
+referrer
+
+user_agent (envoyé automatiquement via header, mais peut être recopié si tu veux)
+
+un session_id stocké dans localStorage (ou généré à chaque visite pour simplifier)
+
+Pas de cookies obligatoires (ou alors un simple localStorage anonyme).
+
+4.2. Dashboard global / par site
+
+Pour chaque site :
+
+Vue principale :
+
+Sélecteur de période : Aujourd’hui / 7 derniers jours / 30 jours / custom.
+
+KPIs en haut :
+
+Vues de page totales
+
+« Sessions » (approximées) / « visits »
+
+Visiteurs (uniques approx.)
+
+Pages / visite (pageviews / sessions)
+
+Graphique (line chart) :
+
+Une série : pageviews (par jour ou heure selon plage)
+
+Top pages (tableau) :
+
+URL path
+
+Views
+
+% du total
+
+Top referrers (tableau) :
+
+Domaine referrer
+
+Views
+
+Device breakdown :
+
+Desktop / Mobile / Tablet (pie chart ou simple barres)
+
+Interactive 3D World map (Three.js ?)
+
+Gestion des sites :
+
+Liste des sites de l’utilisateur
+
+Bouton « Ajouter un site » (nom, domain)
+
+Affichage du tracking_id et du snippet à copier/coller
+
+4.3. Authentification (simple)
+
+Login par email + mot de passe.
+
+Une seule organisation, pas de partage de compte dans un premier temps.
+
+5. API backend
+   5.1. Endpoints publics
+   POST /collect
+
+But : endpoint appelé par le script de tracking.
+
+Input (JSON) :
+
+tracking_id (string, obligatoire)
+
+url ou path (string)
+
+referrer (string | null)
+
+session_id (string | null)
+
+Métadonnées extraites sur le serveur :
+
+user_agent depuis req.headers['user-agent']
+
+IP depuis req.ip (hashée si besoin)
+
+Output : 204 No Content ou 200 OK.
+
+Sécurité :
+
+Rate limit par IP.
+
+Vérifier que tracking_id existe & actif.
+
+Option d’ignorer les hits venant de localhost ou d’adresses admin.
+
+GET /tracker.js
+
+Renvoie le script JS minimal qui :
+
+Récupère le data-tracking-id de la balise script.
+
+Envoie les infos à /collect.
+
+Gère un session_id en localStorage.
+
+5.2. Endpoints privés (auth requise)
+
+Tous sous /api.
+
+Auth
+
+POST /api/login
+
+Body : email, password
+
+Retour : token JWT ou session cookie.
+
+POST /api/logout
+
+(ou session via cookie/express-session si tu veux éviter JWT.)
+
+Sites
+
+GET /api/sites
+
+POST /api/sites (nom, domain) → crée un site + tracking_id
+
+GET /api/sites/:id
+
+DELETE /api/sites/:id (optionnel V1)
+
+Stats
+
+Pour simplifier, 2 gros endpoints suffisent :
+
+GET /api/sites/:id/stats/overview?from=YYYY-MM-DD&to=YYYY-MM-DD
+
+Retour :
+
+pageviews_total
+
+sessions_total
+
+visitors_total
+
+timeseries (array { date, pageviews })
+
+GET /api/sites/:id/stats/breakdown?from=...&to=...
+
+Retour :
+
+top_pages: [{ path, views }]
+
+top_referrers: [{ referrer_domain, views }]
+
+devices: [{ type, views }]
+
+éventuellement countries: [{ country, views }]
+
+6. Logique de calcul (simplifiée)
+   6.1. Sessions
+
+Approche simple V1 : session = session_id unique fourni par le client (stocké dans localStorage).
+
+Lors de l’arrivée d’un pageview :
+
+Si session_id pas dans la DB pour ce site, sur la journée en cours → is_unique_session = 1.
+
+Sinon is_unique_session = 0.
+
+Les sessions totales pour une période = SUM(is_unique_session).
+
+Tu peux aussi ajouter un champ session_started_at si tu passes à une vraie table sessions plus tard, mais c’est pas obligatoire au départ.
+
+6.2. Visiteurs uniques
+
+Deux options :
+
+Ultra simple : considérer session_id comme pseudo-visiteur → uniques = nombres de session_id distincts.
+
+Plus privacy-friendly : ip_hash = hash(IP + userAgent + date) → uniques journaliers = distincts de ip_hash.
+
+Pour la V1, tu peux utiliser (1) pour éviter de toucher aux IPs côté serveur.
+
+7. Interface utilisateur (UI / UX)
+   7.1. Layout général
+
+Sidebar gauche :
+
+Logo mini
+
+Liste des sites (nom)
+
+Bouton « + Nouveau site »
+
+Bouton logout
+
+Zone principale :
+
+Header : nom du site, sélecteur de période (dropdown), date range picker.
+
+3–4 cartes KPI en haut.
+
+Graphique central (line chart).
+
+Deux/trois blocs en bas :
+
+Top pages (table)
+
+Top referrers (table)
+
+Device breakdown (bar chart ou pie)
+
+7.2. Design (avec Tailwind)
+
+Palette très minimaliste (fond gris clair, cartes blanches, typographie sobre).
+
+Utiliser Tailwind pour :
+
+Layout (flex, grid)
+
+Typography
+
+Cards, bordures, ombres légères.
+
+8. Performance & scaling
+
+Pour jusqu’à ~20k utilisateurs :
+
+Écriture :
+
+Si on part sur 1–2 hits par page, et un trafic modéré, SQLite tient largement.
+
+Index essentiels :
+
+pageviews(site_id, occurred_at)
+
+pageviews(site_id, url_path)
+
+pageviews(site_id, referrer_domain)
+
+Lecture :
+
+Agrégations par jour : SQL GROUP BY date(occurred_at).
+
+Tu peux éventuellement :
+
+Limiter la période max (ex: 1 an).
+
+Paginer/réduire les top lists (top 50 pages max).
+
+Archiving (optionnel) :
+
+Après X mois, possibilité de compresser/archiver les données dans une autre table.
+
+9. Sécurité & privacy (MVP)
+
+HTTPS recommandé (mais dépend de ton setup VPS).
+
+Pas de stockage d’IP en clair.
+
+Pas de PII : ne pas remonter d’e-mail, nom utilisateur, etc.
+
+CORS : autoriser seulement le POST /collect depuis n’importe quelle origin (contrôlé via tracking_id).
+
+Rate limiting sur /collect pour éviter les abus.
+
+10. Déploiement & setup
+    10.1. En local
+
+git clone ...
+
+cp .env.example .env
+
+npm install
+
+npm run dev (nodemon)
+
+Le serveur :
+
+Lance Express
+
+Crée le fichier analytics.db si non existant
+
+Exécute les migrations (création des tables)
+
+10.2. VPS
+
+Node LTS + npm install --production
+
+pm2 start server.js
+
+SQLite : fichier analytics.db sur disque.
+
+Proxy nginx en front (TLS, reverse proxy → Node).
+
+11. Roadmap possible après la V1
+
+Vue « Live » (et/ou rafraîchissement auto toutes les X secondes).
+
+Événements custom (trackEvent("signup")).
+
+Multi-user plus poussé (inviter un utilisateur sur un site).
+
+Export CSV / API token.
+
+Intégration d’un système de tags pour les pages (groupes / sections).
+
+Si tu veux, prochaine étape je peux te faire :
+
+La structure exacte des tables en SQL (pour SQLite).
+
+Le design des routes Express (avec signatures).
+
+Le contenu du tracker JS minimal.
+
+Dis-moi ce que tu veux attaquer en premier et on passe en mode code.

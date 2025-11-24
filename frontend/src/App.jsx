@@ -1,0 +1,33 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { AuthProvider } from './context/AuthContext.jsx'
+import { PrivateRoute } from './components/PrivateRoute.jsx'
+import { DashboardLayout } from './components/DashboardLayout.jsx'
+import { LoginPage } from './pages/LoginPage.jsx'
+import { SitesListPage } from './pages/SitesListPage.jsx'
+import { SiteDashboardPage } from './pages/SiteDashboardPage.jsx'
+
+function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/"
+            element={
+              <PrivateRoute>
+                <DashboardLayout />
+              </PrivateRoute>
+            }
+          >
+            <Route index element={<SitesListPage />} />
+            <Route path=":siteId" element={<SiteDashboardPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  )
+}
+
+export default App

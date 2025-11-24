@@ -1,0 +1,932 @@
+0. Préparation du projet
+   0.1. Structure du repo
+
+Tâches :
+
+Créer un repo monolithique avec cette structure de base :
+
+/backend
+
+/frontend
+
+/scripts (optionnel pour migrations/seed)
+
+/.env.example
+
+/README.md
+
+Dans README.md, décrire très brièvement :
+
+Pré-requis (Node LTS, npm)
+
+Commandes principales (dev backend, dev frontend)
+
+Config .env minimale.
+
+0.2. Fichier .env et variables globales
+
+Tâches :
+
+Définir les variables d’environnement nécessaires côté backend :
+
+PORT=...
+
+NODE_ENV=development|production
+
+DATABASE_FILE=./analytics.db
+
+JWT_SECRET=... (ou autre secret d’auth)
+
+ADMIN_EMAIL=... (optionnel)
+
+ADMIN_PASSWORD=... (optionnel pour seed)
+
+Créer .env.example avec ces clés et des valeurs d’exemple.
+
+Mettre .env dans .gitignore.
+
+1. Backend – Setup de base
+   1.1. Initialisation du projet backend
+
+Tâches :
+
+Dans /backend :
+
+npm init -y
+
+Installer les dépendances :
+
+express
+
+sqlite3
+
+sql.js ou un wrapper (optionnel, mais mieux que sqlite3 pur)
+
+dotenv
+
+cors
+
+helmet
+
+morgan (log HTTP)
+
+bcrypt (hash mot de passe)
+
+jsonwebtoken (si JWT)
+
+express-rate-limit
+
+cookie-parser (si session basée cookie)
+
+Dépendances dev :
+
+nodemon
+
+éventuellement typescript + ts-node (si tu veux du TS, sinon skip)
+
+Créer les scripts dans backend/package.json :
+
+"dev": "nodemon src/server.js"
+
+"start": "node src/server.js"
+
+1.2. Structure du code backend
+
+Tâches :
+
+Créer arborescence :
+
+/backend/src/server.js (point d’entrée)
+
+/backend/src/config/ (config générale)
+
+/backend/src/db/ (initialisation DB + migrations)
+
+/backend/src/routes/ (auth, sites, stats, collect, tracker)
+
+/backend/src/middleware/ (auth, error handler, rate limit)
+
+/backend/src/controllers/ (logique par ressource)
+
+/backend/src/utils/ (helpers)
+
+Dans server.js :
+
+Charger .env avec dotenv.
+
+Créer une instance Express.
+
+Ajouter middlewares globaux :
+
+helmet()
+
+morgan('combined') (en dev)
+
+express.json()
+
+cors(...) (config simple : autoriser toutes origins pour /collect, limiter /api).
+
+Initialiser DB (appel à une fonction initDb()).
+
+Monter les routes :
+
+app.use('/collect', collectRouter) (ou app.post('/collect', ...))
+
+app.use('/tracker.js', trackerRouter)
+
+app.use('/api/auth', authRouter)
+
+app.use('/api/sites', sitesRouter)
+
+app.use('/api/sites/:id/stats', statsRouter)
+
+Lancer le serveur sur process.env.PORT.
+
+2. Backend – Base de données SQLite
+   2.1. Initialisation et connexion DB
+
+Tâches :
+
+Dans /backend/src/db/ :
+
+Créer db.js qui :
+
+Lit DATABASE_FILE depuis .env.
+
+Ouvre la connexion SQLite (synchronement avec sql.js ou via sqlite3).
+
+Exporte une instance db.
+
+2.2. Migrations / création des tables
+
+Tâches :
+
+Créer un fichier migrations.js ou un système minimal maison :
+
+Une fonction runMigrations() appelée au démarrage.
+
+Elle crée les tables si elles n’existent pas.
+
+Tables à créer :
+
+Table users :
+
+id INTEGER PRIMARY KEY AUTOINCREMENT
+
+email TEXT UNIQUE NOT NULL
+
+password_hash TEXT NOT NULL
+
+created_at DATETIME NOT NULL
+
+Table sites :
+
+id INTEGER PRIMARY KEY AUTOINCREMENT
+
+user_id INTEGER NOT NULL
+
+name TEXT NOT NULL
+
+domain TEXT NOT NULL
+
+tracking_id TEXT UNIQUE NOT NULL
+
+created_at DATETIME NOT NULL
+
+Index sur user_id.
+
+Foreign key user_id -> users(id) (si activé dans SQLite).
+
+Table pageviews :
+
+id INTEGER PRIMARY KEY AUTOINCREMENT
+
+site_id INTEGER NOT NULL
+
+occurred_at DATETIME NOT NULL
+
+url_path TEXT NOT NULL
+
+referrer TEXT
+
+referrer_domain TEXT
+
+user_agent TEXT
+
+device_type TEXT
+
+country TEXT
+
+session_id TEXT
+
+is_unique_session INTEGER NOT NULL DEFAULT 0
+
+ip_hash TEXT
+
+Index à créer :
+
+(site_id, occurred_at)
+
+(site_id, url_path)
+
+(site_id, referrer_domain)
+
+2.3. Seed utilisateur/admin initial
+
+Tâches :
+
+Dans runMigrations() :
+
+Vérifier s’il existe au moins un user.
+
+Si non, créer un utilisateur admin :
+
+email = ADMIN_EMAIL
+
+password_hash = bcrypt.hash(ADMIN_PASSWORD)
+
+created_at = now.
+
+3. Backend – Authentification simple
+   3.1. Middleware d’auth
+
+Tâches :
+
+Décider : JWT ou cookie de session. (Le spec accepte les 2.)
+
+Pour roadmap : partir sur JWT simple.
+
+Créer /backend/src/middleware/authMiddleware.js :
+
+Lire le token dans Authorization: Bearer <token>.
+
+Vérifier le JWT avec JWT_SECRET.
+
+Si OK, attacher req.user = { id, email }.
+
+Sinon, renvoyer 401.
+
+3.2. Routes d’auth
+
+Tâches :
+
+Créer /backend/src/routes/auth.js :
+
+POST /api/auth/login
+
+Body: { email, password }.
+
+Vérifier que email existe.
+
+Comparer mot de passe avec bcrypt.compare.
+
+If ok, générer un JWT { userId, email }.
+
+Retourner { token, user: { id, email } }.
+
+POST /api/auth/logout
+
+Si JWT stateless, côté backend : rien de spécial, juste 200.
+
+Optionnel : gérer une blacklist de tokens (V2).
+
+4. Backend – Gestion des sites
+   4.1. Routes sites
+
+Tâches :
+
+Créer /backend/src/controllers/sitesController.js contenant :
+
+listSites(req, res) :
+
+Utiliser req.user.id pour filtrer sites.
+
+Retourner un tableau de sites { id, name, domain, tracking_id, created_at }.
+
+createSite(req, res) :
+
+Body: { name, domain }.
+
+Générer un tracking*id unique (ex : site*<randomString>).
+
+Insérer dans sites avec user_id = req.user.id.
+
+Retourner le site créé.
+
+getSite(req, res) :
+
+Param :id.
+
+Vérifier que le site appartient à req.user.
+
+Retourner le site ou 404.
+
+deleteSite(req, res) (optionnel) :
+
+Vérifier ownership.
+
+Supprimer le site et éventuellement les pageviews associées.
+
+Créer /backend/src/routes/sites.js :
+
+GET /api/sites → listSites (protégé par auth).
+
+POST /api/sites → createSite (auth).
+
+GET /api/sites/:id → getSite (auth).
+
+DELETE /api/sites/:id → deleteSite (auth, V1 optionnel).
+
+5. Backend – Tracking : /tracker.js + /collect
+   5.1. Endpoint GET /tracker.js
+
+Tâches :
+
+Créer /backend/src/routes/tracker.js :
+
+Une route GET /tracker.js qui retourne du JS avec:
+
+Header Content-Type: application/javascript; charset=utf-8.
+
+Le script doit :
+
+Récupérer le tracking_id depuis l’attribut data-tracking-id de la balise <script> qui le charge.
+
+Déterminer :
+
+url_path = window.location.pathname
+
+referrer = document.referrer
+
+Gérer session_id via localStorage :
+
+Clé fixe (ex: analytics_session_id).
+
+Si pas de valeur, générer un UUID ou random string.
+
+Faire un fetch POST vers /collect :
+
+body JSON : { tracking_id, url_path, referrer, session_id }
+
+avec keepalive: true ou équivalent pour éviter que le call soit interrompu au changement de page.
+
+5.2. Endpoint POST /collect
+
+Tâches :
+
+Créer /backend/src/controllers/collectController.js :
+
+collectHit(req, res) :
+
+Lire JSON body :
+
+tracking_id (obligatoire)
+
+url_path ou url
+
+referrer
+
+session_id
+
+Obtenir metadata serveur :
+
+user_agent = req.headers['user-agent']
+
+IP : req.ip ou équivalent (en tenant compte de X-Forwarded-For en prod, si nécessaire).
+
+Trouver le site via tracking_id :
+
+Si non trouvé, retourner 204 ou 400 (au choix, mais éviter leak d’info).
+
+Déduire referrer_domain à partir de referrer (parse URL, hostname).
+
+Déduire device_type à partir de user_agent :
+
+heuristique simple :
+
+mobile si UA contient Mobi
+
+tablet si UA contient Tablet ou iPad
+
+sinon desktop.
+
+Gestion is_unique_session :
+
+Vérifier si on a déjà un pageview pour { site_id, session_id } pour la journée (ou toute la période selon ton choix).
+
+Si aucune ligne existante, is_unique_session = 1, sinon 0.
+
+occurred_at = now().
+
+Ne pas traiter ip_hash pour V1 (ou simple hash optionnel).
+
+Insert dans pageviews.
+
+Retourner 204 No Content.
+
+Créer /backend/src/routes/collect.js :
+
+POST /collect → collectHit.
+
+Ajouter rate limiting :
+
+utiliser express-rate-limit sur cette route avec un quota raisonnable.
+
+Filtrer éventuellement certaines IP (localhost, etc.).
+
+6. Backend – Endpoints de stats
+   6.1. Normaliser les filtres de période
+
+Tâches :
+
+Créer utilitaire /backend/src/utils/dateRange.js :
+
+Fonction parseDateRange(req) :
+
+Lit from et to dans req.query.
+
+Valide ou applique des valeurs par défaut (par ex, last 7 days).
+
+Retourne { from, to } en format SQL-friendly (YYYY-MM-DD + temps).
+
+6.2. Endpoint GET /api/sites/:id/stats/overview
+
+Tâches :
+
+Créer /backend/src/controllers/statsController.js :
+
+getOverview(req, res) :
+
+Récupérer site_id via req.params.id.
+
+Vérifier que le site appartient à req.user.
+
+Récupérer { from, to } via utilitaire.
+
+Requête SQL pour :
+
+pageviews_total :
+
+SELECT COUNT(\*) FROM pageviews WHERE site_id = ? AND occurred_at BETWEEN ? AND ?
+
+sessions_total :
+
+SELECT SUM(is_unique_session) FROM pageviews WHERE site_id = ? AND occurred_at BETWEEN ? AND ?
+
+visitors_total (approximés) :
+
+Option 1 V1 : même chose que sessions_total (on considère session_id ~ visiteur).
+
+timeseries :
+
+SELECT date(occurred_at) as date, COUNT(\*) as pageviews FROM pageviews WHERE site_id = ? AND occurred_at BETWEEN ? AND ? GROUP BY date(occurred_at) ORDER BY date;
+
+Retourner :
+
+{
+"pageviews_total": ...,
+"sessions_total": ...,
+"visitors_total": ...,
+"timeseries": [
+{ "date": "YYYY-MM-DD", "pageviews": N },
+...
+]
+}
+
+6.3. Endpoint GET /api/sites/:id/stats/breakdown
+
+Tâches :
+
+Dans statsController.js, ajouter getBreakdown(req, res) :
+
+Même logique : vérifier ownership, parse date range.
+
+Requêtes :
+
+top_pages :
+
+SELECT url_path as path, COUNT(\*) as views
+FROM pageviews
+WHERE site_id = ? AND occurred_at BETWEEN ? AND ?
+GROUP BY url_path
+ORDER BY views DESC
+LIMIT 50;
+
+top_referrers :
+
+SELECT referrer_domain, COUNT(\*) as views
+FROM pageviews
+WHERE site_id = ? AND occurred_at BETWEEN ? AND ?
+GROUP BY referrer_domain
+ORDER BY views DESC
+LIMIT 50;
+
+devices :
+
+SELECT device_type as type, COUNT(\*) as views
+FROM pageviews
+WHERE site_id = ? AND occurred_at BETWEEN ? AND ?
+GROUP BY device_type;
+
+countries (optionnel pour plus tard, peut retourner tableau vide dans V1).
+
+Retourner :
+
+{
+"top_pages": [{ "path": "/...", "views": 123 }],
+"top_referrers": [{ "referrer_domain": "google.com", "views": 42 }],
+"devices": [{ "type": "desktop", "views": 100 }],
+"countries": []
+}
+
+6.4. Fichier de routes stats
+
+Tâches :
+
+Créer /backend/src/routes/stats.js :
+
+Utiliser authMiddleware en amont.
+
+GET /api/sites/:id/stats/overview → getOverview
+
+GET /api/sites/:id/stats/breakdown → getBreakdown
+
+7. Frontend – Setup
+   7.1. Initialisation du projet React
+
+Tâches :
+
+Dans /frontend :
+
+npm create vite@latest (template React).
+
+Installer dépendances :
+
+react-router-dom
+
+axios ou fetch wrapper
+
+tailwindcss + postcss + autoprefixer
+
+@tanstack/react-query (optionnel mais très utile pour les fetch de stats).
+
+shadcn/ui (installation selon leur doc).
+
+recharts ou @nivo (si tu ne veux pas Shadcn Charts).
+
+Configurer Tailwind (config, import dans index.css).
+
+7.2. Structure du frontend
+
+Tâches :
+
+Arborescence :
+
+/frontend/src/main.jsx (bootstrap React)
+
+/frontend/src/App.jsx
+
+/frontend/src/pages/
+
+LoginPage.jsx
+
+DashboardLayout.jsx (layout global avec sidebar)
+
+SiteDashboardPage.jsx
+
+SitesListPage.jsx (ou intégré dans le layout)
+
+/frontend/src/components/
+
+Sidebar.jsx
+
+Header.jsx
+
+KpiCard.jsx
+
+LineChart.jsx
+
+Table.jsx (ou réutiliser Shadcn)
+
+DeviceBreakdownChart.jsx
+
+DateRangePicker.jsx
+
+NewSiteModal.jsx
+
+/frontend/src/api/
+
+client.js (axios instance)
+
+auth.js
+
+sites.js
+
+stats.js
+
+/frontend/src/context/
+
+AuthContext.jsx ou gestion via React Query + localStorage token.
+
+8. Frontend – Auth & routing
+   8.1. Gestion du token
+
+Tâches :
+
+Créer un AuthContext ou un hook useAuth :
+
+Stocker token dans localStorage.
+
+Méthodes :
+
+login(email, password) → call /api/auth/login, sauvegarder token, user.
+
+logout() → supprimer token, rediriger vers /login.
+
+Protéger les routes / via un PrivateRoute ou logique similaire.
+
+8.2. Pages de routing
+
+Tâches :
+
+Dans App.jsx :
+
+Configurer react-router-dom :
+
+/login → LoginPage.
+
+/ → DashboardLayout (protégé).
+
+/:siteId → SiteDashboardPage.
+
+LoginPage :
+
+Formulaire email/password.
+
+On submit → auth.login(...).
+
+Redirection vers / si succès.
+
+9. Frontend – Layout & navigation
+   9.1. Sidebar
+
+Tâches :
+
+Sidebar.jsx :
+
+Afficher un logo minimal.
+
+Récupérer la liste des sites via /api/sites.
+
+Afficher liste cliquable (nom du site) qui navigue vers /:siteId.
+
+Bouton + Nouveau site :
+
+Ouvre un NewSiteModal.
+
+Formulaire { name, domain } → POST /api/sites.
+
+Après succès, rafraîchir la liste.
+
+9.2. Layout principal
+
+Tâches :
+
+DashboardLayout.jsx :
+
+Layout flex :
+
+Sidebar à gauche.
+
+Zone principale à droite.
+
+Top bar/header comprenant :
+
+Nom du site sélectionné (récupéré via /api/sites/:id ou depuis la liste).
+
+Sélecteur de période (dropdown).
+
+Bouton Logout.
+
+10. Frontend – Dashboard par site
+    10.1. Gestion du date range
+
+Tâches :
+
+DateRangePicker.jsx :
+
+Options prédéfinies :
+
+Aujourd’hui
+
+7 derniers jours
+
+30 derniers jours
+
+Custom (optionnel pour V1, tu peux le skip et rajouter plus tard).
+
+Propage from et to au parent via props/callback.
+
+10.2. Fetch des stats
+
+Tâches :
+
+Dans /frontend/src/api/stats.js :
+
+getOverview(siteId, from, to) → GET /api/sites/:id/stats/overview.
+
+getBreakdown(siteId, from, to) → GET /api/sites/:id/stats/breakdown.
+
+Dans SiteDashboardPage.jsx :
+
+Lire siteId depuis l’URL.
+
+Lire le date range depuis state (ou URL params).
+
+Appeler getOverview et getBreakdown (avec React Query ou useEffect/fetch).
+
+10.3. KPIs
+
+Tâches :
+
+KpiCard.jsx :
+
+Composant générique qui prend label, value, subLabel etc.
+
+Dans SiteDashboardPage :
+
+Afficher 3-4 cartes :
+
+Pageviews totales
+
+Sessions totales
+
+Visiteurs uniques (approx.)
+
+Pages / visite (pageviews_total / sessions_total, gérer division par zéro).
+
+10.4. Graphique de trafic
+
+Tâches :
+
+LineChart.jsx (ou usage direct Shadcn/Recharts) :
+
+Input : data = overview.timeseries (date, pageviews).
+
+Afficher une courbe du nombre de pageviews par jour.
+
+Intégrer dans SiteDashboardPage au centre.
+
+10.5. Top pages & top referrers
+
+Tâches :
+
+Utiliser composant Table ou Shadcn Table :
+
+Top pages :
+
+Colonnes : Path, Views, % du total.
+
+Calcul % du total = (views / pageviews_total) \* 100.
+
+Top referrers :
+
+Colonnes : Domaine, Views.
+
+10.6. Device breakdown
+
+Tâches :
+
+DeviceBreakdownChart.jsx :
+
+Input : devices (type, views).
+
+Afficher bar chart ou donut simple.
+
+Gérer les types manquants (default à 0).
+
+11. Sécurité & privacy (implémentation minimale)
+    11.1. CORS & /collect
+
+Tâches :
+
+Configurer CORS :
+
+Pour /collect : autoriser toutes origins, méthodes POST.
+
+Pour /api : autoriser seulement le domaine du frontend (si connu, sinon \* en dev).
+
+11.2. IP & données sensibles
+
+Tâches :
+
+Vérifier que l’endpoint /collect ne stocke pas d’IP en clair.
+
+Si ip_hash est utilisé plus tard :
+
+Hasher IP + userAgent + date avec un algo genre SHA256.
+
+Ne jamais sauvegarder IP brute.
+
+11.3. Rate limiting
+
+Tâches :
+
+Appliquer express-rate-limit sur /collect :
+
+Ex : X requêtes par IP par minute.
+
+Optionnellement, éviter de tracker hits venant de localhost en détectant referrer ou domain.
+
+12. Performance & scaling (minimal pour V1)
+
+Tâches :
+
+Vérifier que les index sont bien créés sur pageviews.
+
+Tester quelques requêtes de stats avec un volume de données fictives (script de seed).
+
+Limiter dans le code :
+
+Période max autorisée (ex : 365 jours) → retourner une erreur si plus large.
+
+LIMIT sur top_pages / top_referrers à 50.
+
+13. Déploiement & scripts
+    13.1. Mode dev
+
+Tâches :
+
+Backend :
+
+npm run dev utilisant nodemon.
+
+Frontend :
+
+npm run dev (Vite).
+
+Ajouter dans README les deux commandes et l’URL :
+
+Backend : http://localhost:4000
+
+Frontend : http://localhost:5173 (par défaut Vite).
+
+13.2. Mode production (VPS)
+
+Tâches :
+
+Prévoir un script de démarrage :
+
+Backend :
+
+Build (si TS) puis node dist/server.js ou node src/server.js.
+
+Via pm2 : pm2 start src/server.js --name analytics-backend.
+
+Frontend :
+
+npm run build.
+
+Servir le build soit :
+
+via un serveur static (nginx) dans /var/www/html.
+
+soit via un middleware static dans Express (optionnel si tu veux tout en un).
+
+Config nginx (à faire à part) :
+
+Reverse proxy vers backend Node.
+
+TLS actif.
+
+14. Tests & validation minimale
+
+Tâches :
+
+Tests manuels :
+
+Scénario de base :
+
+Login admin.
+
+Création d’un site.
+
+Copie du snippet <script src=".../tracker.js" data-tracking-id="..."></script> dans une page HTML simple.
+
+Ouvrir la page dans un navigateur, naviguer quelques fois.
+
+Vérifier que :
+
+/collect reçoit bien des hits.
+
+La DB analytics.db contient des lignes dans pageviews.
+
+Le dashboard affiche des données cohérentes.
+
+Vérifier les cas :
+
+Pas de tracking_id → hit ignoré.
+
+tracking_id invalide → hit ignoré.
+
+Site sans data → dashboard doit gérer les valeurs nulles / vides.

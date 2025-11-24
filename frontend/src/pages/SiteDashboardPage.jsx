@@ -1,0 +1,363 @@
+import { useState, useEffect } from 'react'
+import { useParams } from 'react-router-dom'
+import { sitesApi } from '../api/sites.js'
+import { statsApi } from '../api/stats.js'
+import { DateRangePicker } from '../components/DateRangePicker.jsx'
+import { KpiCard } from '../components/KpiCard.jsx'
+import { TrafficLineChart } from '../components/TrafficLineChart.jsx'
+import { TrackingSnippet } from '../components/TrackingSnippet.jsx'
+
+export function SiteDashboardPage() {
+  const { siteId } = useParams()
+  const [site, setSite] = useState(null)
+  const [dateRange, setDateRange] = useState(() => {
+    // Par défaut : aujourd'hui (0h00 à maintenant)
+    const to = new Date()
+    to.setHours(23, 59, 59, 999)
+    const from = new Date()
+    from.setHours(0, 0, 0, 0)
+    return {
+      from: from.toISOString().split('T')[0],
+      to: to.toISOString().split('T')[0],
+    }
+  })
+  const [overview, setOverview] = useState(null)
+  const [breakdown, setBreakdown] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (siteId) {
+      loadSite()
+    }
+  }, [siteId])
+
+  useEffect(() => {
+    if (siteId && dateRange) {
+      loadStats()
+    }
+  }, [siteId, dateRange])
+
+  const loadSite = async () => {
+    try {
+      const data = await sitesApi.getSite(siteId)
+      setSite(data)
+    } catch (error) {
+      console.error('Error loading site:', error)
+    }
+  }
+
+  const loadStats = async () => {
+    setLoading(true)
+    try {
+      const [overviewData, breakdownData] = await Promise.all([
+        statsApi.getOverview(siteId, dateRange.from, dateRange.to),
+        statsApi.getBreakdown(siteId, dateRange.from, dateRange.to),
+      ])
+      setOverview(overviewData)
+      setBreakdown(breakdownData)
+    } catch (error) {
+      console.error('Error loading stats:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const pagesPerVisit =
+    overview?.sessions_total > 0
+      ? (overview.pageviews_total / overview.sessions_total).toFixed(2)
+      : '0.00'
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <div className="max-w-7xl mx-auto px-6 py-8">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">
+            {site?.name || 'Chargement...'}
+          </h1>
+          {site && (
+            <div className="flex items-center gap-4">
+              <div className="text-sm text-gray-600">
+                <span className="font-mono bg-gray-100 px-3 py-1.5 rounded-lg text-xs">
+                  {site.tracking_id}
+                </span>
+              </div>
+              <div className="text-sm text-gray-500">{site.domain}</div>
+            </div>
+          )}
+        </div>
+
+        {/* Tracking Snippet */}
+        {site && (
+          <div className="mb-8">
+            <TrackingSnippet trackingId={site.tracking_id} />
+          </div>
+        )}
+
+        {/* Date Range Picker */}
+        <div className="mb-8">
+          <DateRangePicker value={dateRange} onChange={setDateRange} />
+        </div>
+
+        {loading ? (
+          <div className="text-center py-16">
+            <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            <p className="mt-4 text-gray-500">Chargement des données...</p>
+          </div>
+        ) : (
+          <>
+            {/* KPI Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+              <KpiCard
+                label="Vues de page"
+                value={overview?.pageviews_total?.toLocaleString() || '0'}
+              />
+              <KpiCard
+                label="Sessions"
+                value={overview?.sessions_total?.toLocaleString() || '0'}
+              />
+              <KpiCard
+                label="Visiteurs"
+                value={overview?.visitors_total?.toLocaleString() || '0'}
+              />
+              <KpiCard
+                label="Pages / visite"
+                value={pagesPerVisit}
+              />
+            </div>
+
+            {/* Graphique */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8">
+              <h2 className="text-lg font-semibold text-gray-900 mb-6">
+                Trafic dans le temps
+              </h2>
+              <TrafficLineChart data={overview?.timeseries || []} />
+            </div>
+
+            {/* Top Pages et Top Referrers */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+              {/* Top Pages */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 mb-6">
+                  Top Pages
+                </h2>
+                {breakdown?.top_pages && breakdown.top_pages.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-gray-200">
+                          <th className="text-left py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            Page
+                          </th>
+                          <th className="text-right py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            Vues
+                          </th>
+                          <th className="text-right py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            %
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {breakdown.top_pages.map((page, index) => {
+                          const percentage =
+                            overview?.pageviews_total > 0
+                              ? (
+                                  (page.views / overview.pageviews_total) *
+                                  100
+                                ).toFixed(1)
+                              : '0.0'
+                          return (
+                            <tr key={index} className="hover:bg-gray-50 transition-colors">
+                              <td className="py-3 text-gray-900 font-mono text-xs">
+                                {page.path}
+                              </td>
+                              <td className="py-3 text-right text-gray-700 font-medium">
+                                {page.views.toLocaleString()}
+                              </td>
+                              <td className="py-3 text-right text-gray-500">
+                                {percentage}%
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-gray-400">
+                    Aucune donnée pour cette période
+                  </div>
+                )}
+              </div>
+
+              {/* Top Referrers */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 mb-6">
+                  Top Referrers
+                </h2>
+                {breakdown?.top_referrers && breakdown.top_referrers.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-gray-200">
+                          <th className="text-left py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            Domaine
+                          </th>
+                          <th className="text-right py-3 text-gray-600 font-semibold text-xs uppercase tracking-wider">
+                            Vues
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {breakdown.top_referrers.map((referrer, index) => (
+                          <tr key={index} className="hover:bg-gray-50 transition-colors">
+                            <td className="py-3 text-gray-900">
+                              {referrer.referrer_domain}
+                            </td>
+                            <td className="py-3 text-right text-gray-700 font-medium">
+                              {referrer.views.toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-gray-400">
+                    Aucune donnée pour cette période
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Device, OS, Browser Breakdown */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+              {/* Device Breakdown */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 mb-6">
+                  Appareils
+                </h2>
+                {breakdown?.devices && breakdown.devices.length > 0 ? (
+                  <div className="space-y-4">
+                    {breakdown.devices.map((device, index) => {
+                      const percentage =
+                        overview?.pageviews_total > 0
+                          ? (
+                              (device.views / overview.pageviews_total) *
+                              100
+                            ).toFixed(1)
+                          : '0.0'
+                      return (
+                        <div key={index}>
+                          <div className="flex justify-between text-sm mb-2">
+                            <span className="text-gray-700 capitalize font-medium">
+                              {device.type}
+                            </span>
+                            <span className="text-gray-600">
+                              {device.views.toLocaleString()} ({percentage}%)
+                            </span>
+                          </div>
+                          <div className="w-full bg-gray-100 rounded-full h-2.5">
+                            <div
+                              className="bg-blue-600 h-2.5 rounded-full transition-all"
+                              style={{ width: `${percentage}%` }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-gray-400 text-sm">
+                    Aucune donnée
+                  </div>
+                )}
+              </div>
+
+              {/* OS Breakdown */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 mb-6">
+                  Systèmes d'exploitation
+                </h2>
+                {breakdown?.os && breakdown.os.length > 0 ? (
+                  <div className="space-y-3">
+                    {breakdown.os.slice(0, 5).map((os, index) => {
+                      const percentage =
+                        overview?.pageviews_total > 0
+                          ? ((os.views / overview.pageviews_total) * 100).toFixed(1)
+                          : '0.0'
+                      return (
+                        <div key={index}>
+                          <div className="flex justify-between text-sm mb-1.5">
+                            <span className="text-gray-700 font-medium truncate pr-2">
+                              {os.name}
+                            </span>
+                            <span className="text-gray-600 whitespace-nowrap">
+                              {os.views.toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="w-full bg-gray-100 rounded-full h-2">
+                            <div
+                              className="bg-green-600 h-2 rounded-full transition-all"
+                              style={{ width: `${percentage}%` }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-gray-400 text-sm">
+                    Aucune donnée
+                  </div>
+                )}
+              </div>
+
+              {/* Browser Breakdown */}
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                <h2 className="text-lg font-semibold text-gray-900 mb-6">
+                  Navigateurs
+                </h2>
+                {breakdown?.browsers && breakdown.browsers.length > 0 ? (
+                  <div className="space-y-3">
+                    {breakdown.browsers.slice(0, 5).map((browser, index) => {
+                      const percentage =
+                        overview?.pageviews_total > 0
+                          ? (
+                              (browser.views / overview.pageviews_total) *
+                              100
+                            ).toFixed(1)
+                          : '0.0'
+                      return (
+                        <div key={index}>
+                          <div className="flex justify-between text-sm mb-1.5">
+                            <span className="text-gray-700 font-medium truncate pr-2">
+                              {browser.name}
+                            </span>
+                            <span className="text-gray-600 whitespace-nowrap">
+                              {browser.views.toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="w-full bg-gray-100 rounded-full h-2">
+                            <div
+                              className="bg-purple-600 h-2 rounded-full transition-all"
+                              style={{ width: `${percentage}%` }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-gray-400 text-sm">
+                    Aucune donnée
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
