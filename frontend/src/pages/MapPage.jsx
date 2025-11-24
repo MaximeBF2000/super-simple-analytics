@@ -59,9 +59,10 @@ function FitBounds({ bounds }) {
 }
 
 // Component to create adaptive marker icon based on zoom
-function AdaptiveMarker({ position, location }) {
+function AdaptiveMarker({ position, locations }) {
   const map = useMap()
   const [zoom, setZoom] = useState(map.getZoom())
+  const [currentIndex, setCurrentIndex] = useState(0)
 
   useEffect(() => {
     const updateZoom = () => {
@@ -125,13 +126,92 @@ function AdaptiveMarker({ position, location }) {
     })
   }, [zoom])
 
+  // Ensure index is always valid (computed, not setState in effect)
+  const displayIndex = useMemo(() => {
+    return currentIndex >= locations.length ? 0 : currentIndex
+  }, [currentIndex, locations.length])
+
+  const location = locations[displayIndex]
+  const hasMultiple = locations.length > 1
+
+  const handlePrevious = e => {
+    e.stopPropagation()
+    setCurrentIndex(prev => {
+      const newIndex = prev === 0 ? locations.length - 1 : prev - 1
+      return newIndex >= locations.length ? 0 : newIndex
+    })
+  }
+
+  const handleNext = e => {
+    e.stopPropagation()
+    setCurrentIndex(prev => {
+      const newIndex = prev === locations.length - 1 ? 0 : prev + 1
+      return newIndex >= locations.length ? 0 : newIndex
+    })
+  }
+
   return (
     <Marker position={position} icon={icon}>
       <Popup>
         <div className="min-w-[200px]">
-          <h3 className="font-semibold text-gray-900 dark:text-white mb-2 text-sm">
-            Visitor Information
-          </h3>
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="font-semibold text-gray-900 dark:text-white text-sm">
+              Visitor Information
+            </h3>
+            {hasMultiple && (
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handlePrevious}
+                  className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                  title="Previous"
+                >
+                  <svg
+                    className="w-4 h-4 text-gray-600 dark:text-gray-400"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M15 19l-7-7 7-7"
+                    />
+                  </svg>
+                </button>
+                <span className="text-xs text-gray-500 dark:text-gray-400">
+                  {displayIndex + 1} / {locations.length}
+                </span>
+                <button
+                  onClick={handleNext}
+                  className="p-1 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                  title="Next"
+                >
+                  <svg
+                    className="w-4 h-4 text-gray-600 dark:text-gray-400"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M9 5l7 7-7 7"
+                    />
+                  </svg>
+                </button>
+              </div>
+            )}
+          </div>
+          {hasMultiple && (
+            <div className="mb-2 pb-2 border-b border-gray-200 dark:border-gray-700">
+              <span className="text-xs text-gray-500 dark:text-gray-400">
+                {locations.length} pageview{locations.length !== 1 ? 's' : ''}{' '}
+                at this location
+              </span>
+            </div>
+          )}
           <div className="space-y-1.5 text-xs">
             <div>
               <span className="text-gray-600 dark:text-gray-400">
@@ -231,6 +311,30 @@ export function MapPage() {
       console.error('Error loading site:', error)
     }
   }, [siteId])
+
+  // Group locations by coordinates (round to 6 decimal places for grouping)
+  const groupedLocations = useMemo(() => {
+    if (!locations.length) return []
+
+    const groups = new Map()
+
+    locations.forEach(location => {
+      // Round coordinates to 6 decimal places (~0.1m precision) for grouping
+      const lat = Math.round(location.latitude * 1000000) / 1000000
+      const lng = Math.round(location.longitude * 1000000) / 1000000
+      const key = `${lat},${lng}`
+
+      if (!groups.has(key)) {
+        groups.set(key, {
+          position: [lat, lng],
+          locations: []
+        })
+      }
+      groups.get(key).locations.push(location)
+    })
+
+    return Array.from(groups.values())
+  }, [locations])
 
   const loadMapData = useCallback(async () => {
     setLoading(true)
@@ -343,12 +447,11 @@ export function MapPage() {
                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                   />
                   {bounds && <FitBounds bounds={bounds} />}
-                  {locations.map((location, index) => (
+                  {groupedLocations.map(group => (
                     <AdaptiveMarker
-                      key={index}
-                      position={[location.latitude, location.longitude]}
-                      location={location}
-                      index={index}
+                      key={`${group.position[0]}-${group.position[1]}-${group.locations.length}`}
+                      position={group.position}
+                      locations={group.locations}
                     />
                   ))}
                 </MapContainer>
@@ -359,9 +462,13 @@ export function MapPage() {
                 <p className="text-sm text-gray-600 dark:text-gray-400">
                   Showing{' '}
                   <span className="font-medium text-gray-900 dark:text-white">
+                    {groupedLocations.length}
+                  </span>{' '}
+                  location{groupedLocations.length !== 1 ? 's' : ''} (
+                  <span className="font-medium text-gray-900 dark:text-white">
                     {locations.length}
                   </span>{' '}
-                  visitor location{locations.length !== 1 ? 's' : ''}
+                  pageview{locations.length !== 1 ? 's' : ''})
                 </p>
               </div>
             )}
