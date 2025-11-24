@@ -20,13 +20,15 @@ export function parseDateRange(req) {
   // Parser from
   if (fromStr) {
     try {
-      // Parser la date ISO et utiliser les valeurs UTC pour éviter les problèmes de timezone
+      // Parser la date ISO - le frontend envoie des dates en local time sans timezone
+      // (format: YYYY-MM-DDTHH:MM:SS.mmm)
       const fromDate = new Date(fromStr)
       if (isNaN(fromDate.getTime())) {
         from = defaultFrom
       } else {
-        // Utiliser les valeurs locales (pas UTC) car SQLite stocke en local
-        from = new Date(fromDate.getTime())
+        // Le frontend envoie des dates en local time, mais SQLite stocke en UTC
+        // On doit donc convertir en UTC pour la comparaison
+        from = fromDate
         // Ne pas forcer les heures si c'est une date ISO complète (avec heures)
         // Seulement si c'est juste une date (YYYY-MM-DD)
         if (!fromStr.includes('T') && !fromStr.includes(' ')) {
@@ -45,8 +47,9 @@ export function parseDateRange(req) {
       if (isNaN(toDate.getTime())) {
         to = defaultTo
       } else {
-        // Utiliser les valeurs locales (pas UTC) car SQLite stocke en local
-        to = new Date(toDate.getTime())
+        // Le frontend envoie des dates en local time, mais SQLite stocke en UTC
+        // On doit donc convertir en UTC pour la comparaison
+        to = toDate
         // Ne pas forcer les heures si c'est une date ISO complète (avec heures)
         // Seulement si c'est juste une date (YYYY-MM-DD)
         if (!toStr.includes('T') && !toStr.includes(' ')) {
@@ -74,14 +77,16 @@ export function parseDateRange(req) {
     from = maxFrom
   }
 
-  // Formater en SQL datetime (YYYY-MM-DD HH:MM:SS)
+  // Formater en SQL datetime (YYYY-MM-DD HH:MM:SS) en UTC
+  // SQLite stocke les dates en UTC avec datetime('now'), donc on doit formater en UTC
   const formatDate = (date) => {
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
-    const hours = String(date.getHours()).padStart(2, '0')
-    const minutes = String(date.getMinutes()).padStart(2, '0')
-    const seconds = String(date.getSeconds()).padStart(2, '0')
+    // Utiliser les méthodes UTC pour formater correctement
+    const year = date.getUTCFullYear()
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0')
+    const day = String(date.getUTCDate()).padStart(2, '0')
+    const hours = String(date.getUTCHours()).padStart(2, '0')
+    const minutes = String(date.getUTCMinutes()).padStart(2, '0')
+    const seconds = String(date.getUTCSeconds()).padStart(2, '0')
     return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
   }
 

@@ -7,6 +7,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts'
+import { parseUTCDate } from '../utils/dateFormat.js'
 
 export function TrafficLineChart({ data }) {
   if (!data || data.length === 0) {
@@ -27,24 +28,20 @@ export function TrafficLineChart({ data }) {
   }
 
   // Formater les dates pour l'affichage
+  // Les dates viennent du backend en UTC (format SQL "YYYY-MM-DD HH:MM:SS")
+  // On les parse comme UTC puis on les affiche en local timezone
   const formattedData = data.map((item) => {
-    // Convertir le format SQL "YYYY-MM-DD HH:MM:SS" en format ISO pour le parsing
-    let dateStr = item.date
-    if (isHourly && dateStr.includes(' ')) {
-      // Remplacer l'espace par 'T' pour créer un format ISO valide
-      // Le format SQL est "YYYY-MM-DD HH:00:00", on le convertit en "YYYY-MM-DDTHH:00:00"
-      dateStr = dateStr.replace(' ', 'T')
-      // Si le format n'a pas de timezone, on l'ajoute (local time)
-      if (!dateStr.includes('Z') && !dateStr.includes('+') && !dateStr.includes('-', 10)) {
-        // Le format est déjà correct pour le parsing local
-      }
-    }
-    const date = new Date(dateStr)
+    const date = parseUTCDate(item.date)
     
     // Vérifier que la date est valide
-    if (isNaN(date.getTime())) {
-      console.warn('Invalid date:', dateStr, item)
+    if (!date || isNaN(date.getTime())) {
+      console.warn('Invalid date:', item.date, item)
+      return {
+        ...item,
+        dateFormatted: '-',
+      }
     }
+    
     let dateFormatted
 
     if (isHourly) {

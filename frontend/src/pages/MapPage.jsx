@@ -4,7 +4,7 @@ import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import { sitesApi } from '../api/sites.js'
 import { statsApi } from '../api/stats.js'
 import { DateRangePicker } from '../components/DateRangePicker.jsx'
-import { toLocalISOString } from '../utils/dateFormat.js'
+import { toLocalISOString, formatUTCDateForDisplay } from '../utils/dateFormat.js'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 
@@ -27,22 +27,9 @@ function formatLocation(city, country) {
   return parts.length > 0 ? parts.join(', ') : 'Unknown'
 }
 
-// Helper function to format date
+// Helper function to format date - uses utility function to handle UTC dates
 function formatDate(dateString) {
-  if (!dateString) return '-'
-  let date
-  if (dateString.includes('T')) {
-    date = new Date(dateString)
-  } else {
-    const isoString = dateString.replace(' ', 'T') + 'Z'
-    date = new Date(isoString)
-  }
-  const day = String(date.getDate()).padStart(2, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const year = date.getFullYear()
-  const hours = String(date.getHours()).padStart(2, '0')
-  const minutes = String(date.getMinutes()).padStart(2, '0')
-  return `${day}/${month}/${year} ${hours}:${minutes}`
+  return formatUTCDateForDisplay(dateString, { includeSeconds: false })
 }
 
 // Component to fit map bounds to markers

@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { sitesApi } from '../api/sites.js'
 import { statsApi } from '../api/stats.js'
 import { DateRangePicker } from '../components/DateRangePicker.jsx'
+import { formatUTCDateForDisplay } from '../utils/dateFormat.js'
 
 export function EventListPage() {
   const { siteId } = useParams()
@@ -99,29 +100,6 @@ export function EventListPage() {
       loadEvents(currentPage)
     }
   }, [siteId, currentPage, loadEvents])
-
-  const formatDate = dateString => {
-    // SQLite returns datetime as 'YYYY-MM-DD HH:MM:SS' (stored as UTC)
-    // Convert to ISO format with 'Z' to indicate UTC, then parse & display in local timezone
-    let date
-    if (dateString.includes('T')) {
-      // Already in ISO format
-      date = new Date(dateString)
-    } else {
-      // SQLite format: 'YYYY-MM-DD HH:MM:SS' -> convert to ISO
-      const isoString = dateString.replace(' ', 'T') + 'Z'
-      date = new Date(isoString)
-    }
-
-    // Use local timezone for display
-    const day = String(date.getDate()).padStart(2, '0')
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const year = date.getFullYear()
-    const hours = String(date.getHours()).padStart(2, '0')
-    const minutes = String(date.getMinutes()).padStart(2, '0')
-    const seconds = String(date.getSeconds()).padStart(2, '0')
-    return `${day}/${month}/${year} ${hours}:${minutes}:${seconds}`
-  }
 
   const formatLocation = (city, country) => {
     const parts = []
@@ -318,7 +296,9 @@ export function EventListPage() {
                           className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
                         >
                           <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">
-                            {formatDate(event.occurred_at)}
+                            {formatUTCDateForDisplay(event.occurred_at, {
+                              includeSeconds: true
+                            })}
                           </td>
                           <td className="px-6 py-4 text-sm font-mono text-gray-900 dark:text-gray-100">
                             {event.url_path || '/'}
