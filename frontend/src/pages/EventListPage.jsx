@@ -51,7 +51,19 @@ export function EventListPage() {
   }
 
   const formatDate = dateString => {
-    const date = new Date(dateString)
+    // SQLite returns datetime as 'YYYY-MM-DD HH:MM:SS' (stored as UTC)
+    // Convert to ISO format with 'Z' to indicate UTC, then parse & display in local timezone
+    let date
+    if (dateString.includes('T')) {
+      // Already in ISO format
+      date = new Date(dateString)
+    } else {
+      // SQLite format: 'YYYY-MM-DD HH:MM:SS' -> convert to ISO
+      const isoString = dateString.replace(' ', 'T') + 'Z'
+      date = new Date(isoString)
+    }
+
+    // Use local timezone for display
     const day = String(date.getDate()).padStart(2, '0')
     const month = String(date.getMonth() + 1).padStart(2, '0')
     const year = date.getFullYear()
@@ -121,13 +133,16 @@ export function EventListPage() {
                       <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider">
                         Session
                       </th>
+                      <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider">
+                        Visitor ID
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
                     {events.length === 0 ? (
                       <tr>
                         <td
-                          colSpan="7"
+                          colSpan="8"
                           className="px-6 py-12 text-center text-gray-400 dark:text-gray-500"
                         >
                           No events found
@@ -169,6 +184,20 @@ export function EventListPage() {
                             {event.is_unique_session ? (
                               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200">
                                 New
+                              </span>
+                            ) : (
+                              <span className="text-gray-400 dark:text-gray-500">
+                                -
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-6 py-4 whitespace-nowrap text-sm">
+                            {event.visitor_id ? (
+                              <span
+                                className="font-mono text-xs text-gray-600 dark:text-gray-400"
+                                title={event.visitor_id}
+                              >
+                                {event.visitor_id}
                               </span>
                             ) : (
                               <span className="text-gray-400 dark:text-gray-500">

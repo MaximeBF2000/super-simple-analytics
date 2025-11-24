@@ -19,7 +19,7 @@ export function SiteDashboardPage() {
     // S'assurer que 'to' est bien maintenant, pas la fin de journée
     return {
       from: toLocalISOString(from),
-      to: toLocalISOString(now),
+      to: toLocalISOString(now)
     }
   })
   const [overview, setOverview] = useState(null)
@@ -52,7 +52,7 @@ export function SiteDashboardPage() {
     try {
       const [overviewData, breakdownData] = await Promise.all([
         statsApi.getOverview(siteId, dateRange.from, dateRange.to),
-        statsApi.getBreakdown(siteId, dateRange.from, dateRange.to),
+        statsApi.getBreakdown(siteId, dateRange.from, dateRange.to)
       ])
       setOverview(overviewData)
       setBreakdown(breakdownData)
@@ -62,6 +62,8 @@ export function SiteDashboardPage() {
       setLoading(false)
     }
   }
+
+  console.log({ overview })
 
   const pagesPerVisit =
     overview?.sessions_total > 0
@@ -83,7 +85,9 @@ export function SiteDashboardPage() {
                   {site.tracking_id}
                 </span>
               </div>
-              <div className="text-sm text-gray-500 dark:text-gray-400">{site.domain}</div>
+              <div className="text-sm text-gray-500 dark:text-gray-400">
+                {site.domain}
+              </div>
             </div>
           )}
         </div>
@@ -103,7 +107,9 @@ export function SiteDashboardPage() {
         {loading ? (
           <div className="text-center py-16">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 dark:border-blue-500"></div>
-            <p className="mt-4 text-gray-500 dark:text-gray-400">Loading data...</p>
+            <p className="mt-4 text-gray-500 dark:text-gray-400">
+              Loading data...
+            </p>
           </div>
         ) : (
           <>
@@ -121,10 +127,7 @@ export function SiteDashboardPage() {
                 label="Visitors"
                 value={overview?.visitors_total?.toLocaleString() || '0'}
               />
-              <KpiCard
-                label="Pages / Visit"
-                value={pagesPerVisit}
-              />
+              <KpiCard label="Pages / Visit" value={pagesPerVisit} />
             </div>
 
             {/* Graphique */}
@@ -168,7 +171,10 @@ export function SiteDashboardPage() {
                                 ).toFixed(1)
                               : '0.0'
                           return (
-                            <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                            <tr
+                              key={index}
+                              className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                            >
                               <td className="py-3 text-gray-900 dark:text-gray-100 font-mono text-xs">
                                 {page.path}
                               </td>
@@ -196,7 +202,8 @@ export function SiteDashboardPage() {
                 <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
                   Top Referrers
                 </h2>
-                {breakdown?.top_referrers && breakdown.top_referrers.length > 0 ? (
+                {breakdown?.top_referrers &&
+                breakdown.top_referrers.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
@@ -211,7 +218,10 @@ export function SiteDashboardPage() {
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                         {breakdown.top_referrers.map((referrer, index) => (
-                          <tr key={index} className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
+                          <tr
+                            key={index}
+                            className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                          >
                             <td className="py-3 text-gray-900 dark:text-gray-100">
                               {referrer.referrer_domain}
                             </td>
@@ -285,7 +295,10 @@ export function SiteDashboardPage() {
                     {breakdown.os.slice(0, 5).map((os, index) => {
                       const percentage =
                         overview?.pageviews_total > 0
-                          ? ((os.views / overview.pageviews_total) * 100).toFixed(1)
+                          ? (
+                              (os.views / overview.pageviews_total) *
+                              100
+                            ).toFixed(1)
                           : '0.0'
                       return (
                         <div key={index}>

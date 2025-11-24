@@ -39,8 +39,14 @@ export async function getOverview(req, res) {
     )
     const sessions_total = sessionsResult?.total || 0
 
-    // visitors_total (pour V1 = sessions_total)
-    const visitors_total = sessions_total
+    // visitors_total (distinct visitor_id)
+    const visitorsResult = await db.getAsync(
+      `SELECT COUNT(DISTINCT visitor_id) as total
+       FROM pageviews
+       WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?`,
+      [id, from, to]
+    )
+    const visitors_total = visitorsResult?.total || 0
 
     // timeseries : par heure si intervalle ≤ 48h, sinon par jour
     // Utiliser hoursDiff calculé dans parseDateRange
@@ -176,8 +182,18 @@ export async function getBreakdown(req, res) {
       [id, from, to]
     )
 
-    // countries (pour V1, retourner tableau vide)
-    const countries = []
+    // countries breakdown
+    const countries = await db.allAsync(
+      `SELECT 
+         COALESCE(ip_country, country, 'Unknown') as country,
+         COUNT(*) as views
+       FROM pageviews
+       WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?
+       GROUP BY COALESCE(ip_country, country, 'Unknown')
+       ORDER BY views DESC
+       LIMIT 50`,
+      [id, from, to]
+    )
 
     res.json({
       top_pages: topPages.map(row => ({
@@ -200,7 +216,10 @@ export async function getBreakdown(req, res) {
         name: row.browser || 'unknown',
         views: row.views
       })),
-      countries
+      countries: countries.map(row => ({
+        country: row.country,
+        views: row.views
+      }))
     })
   } catch (error) {
     console.error('Get breakdown error:', error)
@@ -248,6 +267,7 @@ export async function getEvents(req, res) {
         os,
         browser,
         session_id,
+        visitor_id,
         is_unique_session
       FROM pageviews
       WHERE site_id = ?
@@ -267,6 +287,7 @@ export async function getEvents(req, res) {
         os: row.os,
         browser: row.browser,
         session_id: row.session_id,
+        visitor_id: row.visitor_id,
         is_unique_session: row.is_unique_session === 1
       })),
       pagination: {
