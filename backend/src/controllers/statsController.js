@@ -60,7 +60,10 @@ export async function getOverview(req, res) {
          ORDER BY date ASC`,
         [id, from, to]
       )
-      console.log(`[DEBUG] Hourly timeseries (${timeseries.length} points):`, timeseries)
+      console.log(
+        `[DEBUG] Hourly timeseries (${timeseries.length} points):`,
+        timeseries
+      )
     } else {
       // Grouper par jour
       timeseries = await db.allAsync(
@@ -122,14 +125,14 @@ export async function getBreakdown(req, res) {
       [id, from, to]
     )
 
-    // top_referrers (inclure "Unknown" pour les referrers NULL)
+    // top_referrers (inclure "Direct" pour les referrers NULL)
     const topReferrers = await db.allAsync(
       `SELECT 
-         COALESCE(referrer_domain, 'Unknown') as referrer_domain,
+         COALESCE(referrer_domain, 'Direct') as referrer_domain,
          COUNT(*) as views
        FROM pageviews
        WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ?
-       GROUP BY COALESCE(referrer_domain, 'Unknown')
+       GROUP BY COALESCE(referrer_domain, 'Direct')
        ORDER BY views DESC
        LIMIT 50`,
       [id, from, to]
@@ -182,7 +185,7 @@ export async function getBreakdown(req, res) {
         views: row.views
       })),
       top_referrers: topReferrers.map(row => ({
-        referrer_domain: row.referrer_domain,
+        referrer_domain: row.referrer_domain || 'Direct',
         views: row.views
       })),
       devices: devices.map(row => ({
@@ -205,3 +208,76 @@ export async function getBreakdown(req, res) {
   }
 }
 
+/**
+ * Récupère les événements (pageviews) d'un site avec pagination
+ * GET /api/sites/:id/events
+ */
+export async function getEvents(req, res) {
+  try {
+    const { id } = req.params
+    const page = parseInt(req.query.page) || 1
+    const limit = parseInt(req.query.limit) || 50
+    const offset = (page - 1) * limit
+
+    // Vérifier que le site existe et appartient à l'utilisateur
+    const site = await db.getAsync(
+      'SELECT id FROM sites WHERE id = ? AND user_id = ?',
+      [id, req.user.id]
+    )
+
+    if (!site) {
+      return res.status(404).json({ error: 'Site not found' })
+    }
+
+    // Récupérer le total d'événements
+    const totalResult = await db.getAsync(
+      'SELECT COUNT(*) as total FROM pageviews WHERE site_id = ?',
+      [id]
+    )
+    const total = totalResult?.total || 0
+
+    // Récupérer les événements paginés (plus récents en premier)
+    const events = await db.allAsync(
+      `SELECT 
+        id,
+        occurred_at,
+        url_path,
+        referrer,
+        referrer_domain,
+        device_type,
+        os,
+        browser,
+        session_id,
+        is_unique_session
+      FROM pageviews
+      WHERE site_id = ?
+      ORDER BY occurred_at DESC
+      LIMIT ? OFFSET ?`,
+      [id, limit, offset]
+    )
+
+    res.json({
+      events: events.map(row => ({
+        id: row.id,
+        occurred_at: row.occurred_at,
+        url_path: row.url_path,
+        referrer: row.referrer,
+        referrer_domain: row.referrer_domain,
+        device_type: row.device_type,
+        os: row.os,
+        browser: row.browser,
+        session_id: row.session_id,
+        is_unique_session: row.is_unique_session === 1
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit)
+      }
+    })
+  } catch (error) {
+    console.error('Get events error:', error)
+    res.status(500).json({ error: 'Internal server error' })
+  }
+}

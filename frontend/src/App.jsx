@@ -6,6 +6,7 @@ import { DashboardLayout } from './components/DashboardLayout.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
 import { SitesListPage } from './pages/SitesListPage.jsx'
 import { SiteDashboardPage } from './pages/SiteDashboardPage.jsx'
+import { EventListPage } from './pages/EventListPage.jsx'
 
 function App() {
   return (
@@ -24,6 +25,7 @@ function App() {
           >
             <Route index element={<SitesListPage />} />
             <Route path=":siteId" element={<SiteDashboardPage />} />
+            <Route path=":siteId/events" element={<EventListPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

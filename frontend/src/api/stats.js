@@ -22,5 +22,16 @@ export const statsApi = {
     )
     return response.data
   },
+
+  getEvents: async (siteId, page = 1, limit = 50) => {
+    const params = new URLSearchParams()
+    params.append('page', page)
+    params.append('limit', limit)
+    
+    const response = await client.get(
+      `/api/sites/${siteId}/events?${params.toString()}`
+    )
+    return response.data
+  },
 }
 
