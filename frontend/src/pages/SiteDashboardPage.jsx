@@ -33,6 +33,7 @@ export function SiteDashboardPage() {
     os: false,
     browsers: false
   })
+  const [studyQueryParams, setStudyQueryParams] = useState(false)
 
   useEffect(() => {
     if (siteId) {
@@ -84,6 +85,38 @@ export function SiteDashboardPage() {
   }
 
   const DEFAULT_VISIBLE = 5
+
+  // Process top_pages data based on query params setting
+  const processedTopPages = () => {
+    if (!breakdown?.top_pages || breakdown.top_pages.length === 0) {
+      return []
+    }
+
+    if (studyQueryParams) {
+      // Keep current behavior: show pages with query params as separate entries
+      return breakdown.top_pages
+    } else {
+      // Group pages by path (without query params)
+      const grouped = {}
+
+      breakdown.top_pages.forEach(page => {
+        // Extract path without query params
+        const pathWithoutQuery = page.path.split('?')[0]
+
+        if (grouped[pathWithoutQuery]) {
+          grouped[pathWithoutQuery].views += page.views
+        } else {
+          grouped[pathWithoutQuery] = {
+            path: pathWithoutQuery,
+            views: page.views
+          }
+        }
+      })
+
+      // Convert to array and sort by views descending
+      return Object.values(grouped).sort((a, b) => b.views - a.views)
+    }
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
@@ -170,43 +203,58 @@ export function SiteDashboardPage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8 items-start">
               {/* Top Pages */}
               <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
-                <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                    Top Pages
-                  </h2>
-                  {breakdown?.top_pages &&
-                    breakdown.top_pages.length > DEFAULT_VISIBLE && (
-                      <button
-                        onClick={() => toggleSection('topPages')}
-                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                        aria-label={
-                          expandedSections.topPages ? 'Collapse' : 'Expand'
-                        }
-                      >
-                        <span className="text-xs">
-                          {expandedSections.topPages
-                            ? `Show less`
-                            : `Show all (${breakdown.top_pages.length})`}
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex gap-5 items-center">
+                    <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                      Top Pages
+                    </h2>
+                    {/* Query params checkbox */}
+                    <div>
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={studyQueryParams}
+                          onChange={e => setStudyQueryParams(e.target.checked)}
+                          className="cursor-pointer w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded dark:bg-gray-700 dark:border-gray-600"
+                        />
+                        <span className="text-xs text-gray-700 dark:text-gray-300">
+                          Show query params
                         </span>
-                        <svg
-                          className={`w-4 h-4 transition-transform ${
-                            expandedSections.topPages ? 'rotate-180' : ''
-                          }`}
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M19 9l-7 7-7-7"
-                          />
-                        </svg>
-                      </button>
-                    )}
+                      </label>
+                    </div>
+                  </div>
+                  {processedTopPages().length > DEFAULT_VISIBLE && (
+                    <button
+                      onClick={() => toggleSection('topPages')}
+                      className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                      aria-label={
+                        expandedSections.topPages ? 'Collapse' : 'Expand'
+                      }
+                    >
+                      <span className="text-xs">
+                        {expandedSections.topPages
+                          ? `Show less`
+                          : `Show all (${processedTopPages().length})`}
+                      </span>
+                      <svg
+                        className={`w-4 h-4 transition-transform ${
+                          expandedSections.topPages ? 'rotate-180' : ''
+                        }`}
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M19 9l-7 7-7-7"
+                        />
+                      </svg>
+                    </button>
+                  )}
                 </div>
-                {breakdown?.top_pages && breakdown.top_pages.length > 0 ? (
+                {processedTopPages().length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
@@ -224,8 +272,8 @@ export function SiteDashboardPage() {
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                         {(expandedSections.topPages
-                          ? breakdown.top_pages
-                          : breakdown.top_pages.slice(0, DEFAULT_VISIBLE)
+                          ? processedTopPages()
+                          : processedTopPages().slice(0, DEFAULT_VISIBLE)
                         ).map((page, index) => {
                           const percentage =
                             overview?.pageviews_total > 0
