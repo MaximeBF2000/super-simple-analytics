@@ -25,6 +25,7 @@ export function SiteDashboardPage() {
   const [overview, setOverview] = useState(null)
   const [breakdown, setBreakdown] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [showTrackingSnippet, setShowTrackingSnippet] = useState(false)
 
   useEffect(() => {
     if (siteId) {
@@ -63,11 +64,9 @@ export function SiteDashboardPage() {
     }
   }
 
-  console.log({ overview })
-
-  const pagesPerVisit =
-    overview?.sessions_total > 0
-      ? (overview.pageviews_total / overview.sessions_total).toFixed(2)
+  const uniquePagesPerSession =
+    overview?.unique_pages_per_session !== undefined
+      ? overview.unique_pages_per_session.toFixed(2)
       : '0.00'
 
   return (
@@ -75,9 +74,19 @@ export function SiteDashboardPage() {
       <div className="max-w-7xl mx-auto px-6 py-8">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            {site?.name || 'Loading...'}
-          </h1>
+          <div className="flex items-center justify-between mb-2">
+            <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
+              {site?.name || 'Loading...'}
+            </h1>
+            {site && (
+              <button
+                onClick={() => setShowTrackingSnippet(!showTrackingSnippet)}
+                className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+              >
+                Get on your website
+              </button>
+            )}
+          </div>
           {site && (
             <div className="flex items-center gap-4">
               <div className="text-sm text-gray-600 dark:text-gray-400">
@@ -93,7 +102,7 @@ export function SiteDashboardPage() {
         </div>
 
         {/* Tracking Snippet */}
-        {site && (
+        {site && showTrackingSnippet && (
           <div className="mb-8">
             <TrackingSnippet trackingId={site.tracking_id} />
           </div>
@@ -127,7 +136,7 @@ export function SiteDashboardPage() {
                 label="Visitors"
                 value={overview?.visitors_total?.toLocaleString() || '0'}
               />
-              <KpiCard label="Pages / Visit" value={pagesPerVisit} />
+              <KpiCard label="Pages / Visit" value={uniquePagesPerSession} />
             </div>
 
             {/* Graphique */}

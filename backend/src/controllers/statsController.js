@@ -48,6 +48,27 @@ export async function getOverview(req, res) {
     )
     const visitors_total = visitorsResult?.total || 0
 
+    // unique_pages_per_session: average number of distinct pages per session
+    const uniquePagesPerSessionResult = await db.getAsync(
+      `SELECT 
+        CASE 
+          WHEN COUNT(DISTINCT session_id) > 0 
+          THEN CAST(SUM(page_count) AS REAL) / COUNT(DISTINCT session_id)
+          ELSE 0
+        END as avg_pages
+      FROM (
+        SELECT 
+          session_id,
+          COUNT(DISTINCT url_path) as page_count
+        FROM pageviews
+        WHERE site_id = ? AND occurred_at >= ? AND occurred_at <= ? 
+          AND session_id IS NOT NULL
+        GROUP BY session_id
+      )`,
+      [id, from, to]
+    )
+    const unique_pages_per_session = uniquePagesPerSessionResult?.avg_pages || 0
+
     // timeseries : par heure si intervalle ≤ 48h, sinon par jour
     // Utiliser hoursDiff calculé dans parseDateRange
     let timeseries
@@ -88,6 +109,7 @@ export async function getOverview(req, res) {
       pageviews_total,
       sessions_total,
       visitors_total,
+      unique_pages_per_session,
       timeseries: timeseries.map(row => ({
         date: row.date,
         pageviews: row.pageviews
@@ -248,14 +270,57 @@ export async function getEvents(req, res) {
       return res.status(404).json({ error: 'Site not found' })
     }
 
-    // Récupérer le total d'événements
+    // Build WHERE clause with filters
+    const filters = []
+    const params = []
+
+    // Always filter by site_id
+    filters.push('site_id = ?')
+    params.push(id)
+
+    // Date range filter
+    if (req.query.from && req.query.to) {
+      filters.push('occurred_at >= ? AND occurred_at <= ?')
+      params.push(req.query.from, req.query.to)
+    }
+
+    // Device type filter
+    if (req.query.device_type) {
+      filters.push('device_type = ?')
+      params.push(req.query.device_type)
+    }
+
+    // OS filter
+    if (req.query.os) {
+      filters.push('os = ?')
+      params.push(req.query.os)
+    }
+
+    // Location filter (city or country)
+    if (req.query.location) {
+      filters.push('(ip_city LIKE ? OR ip_country LIKE ?)')
+      const locationPattern = `%${req.query.location}%`
+      params.push(locationPattern, locationPattern)
+    }
+
+    // Visitor ID filter
+    if (req.query.visitor_id) {
+      filters.push('visitor_id LIKE ?')
+      params.push(`%${req.query.visitor_id}%`)
+    }
+
+    const whereClause = `WHERE ${filters.join(' AND ')}`
+
+    // Récupérer le total d'événements avec filtres
+    const totalParams = [...params]
     const totalResult = await db.getAsync(
-      'SELECT COUNT(*) as total FROM pageviews WHERE site_id = ?',
-      [id]
+      `SELECT COUNT(*) as total FROM pageviews ${whereClause}`,
+      totalParams
     )
     const total = totalResult?.total || 0
 
     // Récupérer les événements paginés (plus récents en premier)
+    const eventsParams = [...params, limit, offset]
     const events = await db.allAsync(
       `SELECT 
         id,
@@ -268,12 +333,14 @@ export async function getEvents(req, res) {
         browser,
         session_id,
         visitor_id,
-        is_unique_session
+        is_unique_session,
+        ip_city,
+        ip_country
       FROM pageviews
-      WHERE site_id = ?
+      ${whereClause}
       ORDER BY occurred_at DESC
       LIMIT ? OFFSET ?`,
-      [id, limit, offset]
+      eventsParams
     )
 
     res.json({
@@ -288,7 +355,9 @@ export async function getEvents(req, res) {
         browser: row.browser,
         session_id: row.session_id,
         visitor_id: row.visitor_id,
-        is_unique_session: row.is_unique_session === 1
+        is_unique_session: row.is_unique_session === 1,
+        ip_city: row.ip_city,
+        ip_country: row.ip_country
       })),
       pagination: {
         page,

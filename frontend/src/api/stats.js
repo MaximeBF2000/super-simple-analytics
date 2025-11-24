@@ -23,10 +23,17 @@ export const statsApi = {
     return response.data
   },
 
-  getEvents: async (siteId, page = 1, limit = 50) => {
+  getEvents: async (siteId, page = 1, limit = 50, filters = {}) => {
     const params = new URLSearchParams()
     params.append('page', page)
     params.append('limit', limit)
+    
+    if (filters.from) params.append('from', filters.from)
+    if (filters.to) params.append('to', filters.to)
+    if (filters.device_type) params.append('device_type', filters.device_type)
+    if (filters.os) params.append('os', filters.os)
+    if (filters.location) params.append('location', filters.location)
+    if (filters.visitor_id) params.append('visitor_id', filters.visitor_id)
     
     const response = await client.get(
       `/api/sites/${siteId}/events?${params.toString()}`
