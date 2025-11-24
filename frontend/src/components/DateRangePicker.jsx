@@ -123,18 +123,23 @@ export function DateRangePicker({ value, onChange }) {
     for (const preset of presetsWithDays) {
       // Utiliser la même logique que handlePresetClick pour éviter les problèmes DST
       const expectedStart = new Date(now)
+      // Sauvegarder l'heure locale avant de changer la date
+      const localHours = now.getHours()
+      const localMinutes = now.getMinutes()
+      const localSeconds = now.getSeconds()
+      const localMs = now.getMilliseconds()
+      // Changer la date : soustraire exactement "days" jours
       expectedStart.setDate(expectedStart.getDate() - preset.days)
-      expectedStart.setHours(
-        now.getHours(),
-        now.getMinutes(),
-        now.getSeconds(),
-        now.getMilliseconds()
-      )
+      // Restaurer l'heure locale exacte
+      expectedStart.setHours(localHours, localMinutes, localSeconds, localMs)
 
       const expectedHoursDiff = preset.days * 24
+      // Tolérance plus large pour gérer les changements d'heure (DST)
+      // La différence peut être de 719-721 heures pour 30 jours à cause du DST
+      const tolerance = preset.days >= 30 ? 2 : 0.1
       const isMatching =
-        hoursDiff >= expectedHoursDiff - 0.1 &&
-        hoursDiff <= expectedHoursDiff + 0.1 &&
+        hoursDiff >= expectedHoursDiff - tolerance &&
+        hoursDiff <= expectedHoursDiff + tolerance &&
         Math.abs(fromTime - expectedStart.getTime()) < 5 * 60 * 1000 &&
         Math.abs(to.getTime() - now.getTime()) < 5 * 60 * 1000
 
@@ -179,14 +184,16 @@ export function DateRangePicker({ value, onChange }) {
       // Utiliser setDate pour éviter les problèmes de changement d'heure (DST)
       to = new Date(now)
       from = new Date(now)
+      // Sauvegarder l'heure locale avant de changer la date
+      const localHours = now.getHours()
+      const localMinutes = now.getMinutes()
+      const localSeconds = now.getSeconds()
+      const localMs = now.getMilliseconds()
+      // Changer la date : soustraire exactement "days" jours
+      // Cela donne un intervalle de "days" jours (excluant aujourd'hui)
       from.setDate(from.getDate() - preset.days)
-      // S'assurer que l'heure reste la même
-      from.setHours(
-        now.getHours(),
-        now.getMinutes(),
-        now.getSeconds(),
-        now.getMilliseconds()
-      )
+      // Restaurer l'heure locale exacte
+      from.setHours(localHours, localMinutes, localSeconds, localMs)
     }
 
     // Mettre à jour les datetime pickers

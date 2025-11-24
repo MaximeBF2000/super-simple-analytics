@@ -1,3 +1,7 @@
 @import 'tailwindcss';
 
+button {
+  cursor: pointer;
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
