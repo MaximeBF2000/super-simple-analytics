@@ -26,6 +26,13 @@ export function SiteDashboardPage() {
   const [breakdown, setBreakdown] = useState(null)
   const [loading, setLoading] = useState(true)
   const [showTrackingSnippet, setShowTrackingSnippet] = useState(false)
+  const [expandedSections, setExpandedSections] = useState({
+    topPages: false,
+    topReferrers: false,
+    devices: false,
+    os: false,
+    browsers: false
+  })
 
   useEffect(() => {
     if (siteId) {
@@ -68,6 +75,15 @@ export function SiteDashboardPage() {
     overview?.unique_pages_per_session !== undefined
       ? overview.unique_pages_per_session.toFixed(2)
       : '0.00'
+
+  const toggleSection = section => {
+    setExpandedSections(prev => ({
+      ...prev,
+      [section]: !prev[section]
+    }))
+  }
+
+  const DEFAULT_VISIBLE = 5
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
@@ -151,12 +167,45 @@ export function SiteDashboardPage() {
             </div>
 
             {/* Top Pages et Top Referrers */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8 items-start">
               {/* Top Pages */}
               <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
-                  Top Pages
-                </h2>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    Top Pages
+                  </h2>
+                  {breakdown?.top_pages &&
+                    breakdown.top_pages.length > DEFAULT_VISIBLE && (
+                      <button
+                        onClick={() => toggleSection('topPages')}
+                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                        aria-label={
+                          expandedSections.topPages ? 'Collapse' : 'Expand'
+                        }
+                      >
+                        <span className="text-xs">
+                          {expandedSections.topPages
+                            ? `Show less`
+                            : `Show all (${breakdown.top_pages.length})`}
+                        </span>
+                        <svg
+                          className={`w-4 h-4 transition-transform ${
+                            expandedSections.topPages ? 'rotate-180' : ''
+                          }`}
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M19 9l-7 7-7-7"
+                          />
+                        </svg>
+                      </button>
+                    )}
+                </div>
                 {breakdown?.top_pages && breakdown.top_pages.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -174,7 +223,10 @@ export function SiteDashboardPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                        {breakdown.top_pages.map((page, index) => {
+                        {(expandedSections.topPages
+                          ? breakdown.top_pages
+                          : breakdown.top_pages.slice(0, DEFAULT_VISIBLE)
+                        ).map((page, index) => {
                           const percentage =
                             overview?.pageviews_total > 0
                               ? (
@@ -211,9 +263,42 @@ export function SiteDashboardPage() {
 
               {/* Top Referrers */}
               <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
-                  Top Referrers
-                </h2>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    Top Referrers
+                  </h2>
+                  {breakdown?.top_referrers &&
+                    breakdown.top_referrers.length > DEFAULT_VISIBLE && (
+                      <button
+                        onClick={() => toggleSection('topReferrers')}
+                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                        aria-label={
+                          expandedSections.topReferrers ? 'Collapse' : 'Expand'
+                        }
+                      >
+                        <span className="text-xs">
+                          {expandedSections.topReferrers
+                            ? `Show less`
+                            : `Show all (${breakdown.top_referrers.length})`}
+                        </span>
+                        <svg
+                          className={`w-4 h-4 transition-transform ${
+                            expandedSections.topReferrers ? 'rotate-180' : ''
+                          }`}
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M19 9l-7 7-7-7"
+                          />
+                        </svg>
+                      </button>
+                    )}
+                </div>
                 {breakdown?.top_referrers &&
                 breakdown.top_referrers.length > 0 ? (
                   <div className="overflow-x-auto">
@@ -229,7 +314,10 @@ export function SiteDashboardPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                        {breakdown.top_referrers.map((referrer, index) => (
+                        {(expandedSections.topReferrers
+                          ? breakdown.top_referrers
+                          : breakdown.top_referrers.slice(0, DEFAULT_VISIBLE)
+                        ).map((referrer, index) => (
                           <tr
                             key={index}
                             className="hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
@@ -254,15 +342,51 @@ export function SiteDashboardPage() {
             </div>
 
             {/* Device, OS, Browser Breakdown */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8 items-start">
               {/* Device Breakdown */}
               <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
-                  Devices
-                </h2>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    Devices
+                  </h2>
+                  {breakdown?.devices &&
+                    breakdown.devices.length > DEFAULT_VISIBLE && (
+                      <button
+                        onClick={() => toggleSection('devices')}
+                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                        aria-label={
+                          expandedSections.devices ? 'Collapse' : 'Expand'
+                        }
+                      >
+                        <span className="text-xs">
+                          {expandedSections.devices
+                            ? `Show less`
+                            : `Show all (${breakdown.devices.length})`}
+                        </span>
+                        <svg
+                          className={`w-4 h-4 transition-transform ${
+                            expandedSections.devices ? 'rotate-180' : ''
+                          }`}
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M19 9l-7 7-7-7"
+                          />
+                        </svg>
+                      </button>
+                    )}
+                </div>
                 {breakdown?.devices && breakdown.devices.length > 0 ? (
                   <div className="space-y-4">
-                    {breakdown.devices.map((device, index) => {
+                    {(expandedSections.devices
+                      ? breakdown.devices
+                      : breakdown.devices.slice(0, DEFAULT_VISIBLE)
+                    ).map((device, index) => {
                       const percentage =
                         overview?.pageviews_total > 0
                           ? (
@@ -299,12 +423,45 @@ export function SiteDashboardPage() {
 
               {/* OS Breakdown */}
               <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
-                  Operating Systems
-                </h2>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    Operating Systems
+                  </h2>
+                  {breakdown?.os && breakdown.os.length > DEFAULT_VISIBLE && (
+                    <button
+                      onClick={() => toggleSection('os')}
+                      className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                      aria-label={expandedSections.os ? 'Collapse' : 'Expand'}
+                    >
+                      <span className="text-xs">
+                        {expandedSections.os
+                          ? `Show less`
+                          : `Show all (${breakdown.os.length})`}
+                      </span>
+                      <svg
+                        className={`w-4 h-4 transition-transform ${
+                          expandedSections.os ? 'rotate-180' : ''
+                        }`}
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M19 9l-7 7-7-7"
+                        />
+                      </svg>
+                    </button>
+                  )}
+                </div>
                 {breakdown?.os && breakdown.os.length > 0 ? (
                   <div className="space-y-3">
-                    {breakdown.os.slice(0, 5).map((os, index) => {
+                    {(expandedSections.os
+                      ? breakdown.os
+                      : breakdown.os.slice(0, DEFAULT_VISIBLE)
+                    ).map((os, index) => {
                       const percentage =
                         overview?.pageviews_total > 0
                           ? (
@@ -341,12 +498,48 @@ export function SiteDashboardPage() {
 
               {/* Browser Breakdown */}
               <div className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-6">
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">
-                  Browsers
-                </h2>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    Browsers
+                  </h2>
+                  {breakdown?.browsers &&
+                    breakdown.browsers.length > DEFAULT_VISIBLE && (
+                      <button
+                        onClick={() => toggleSection('browsers')}
+                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                        aria-label={
+                          expandedSections.browsers ? 'Collapse' : 'Expand'
+                        }
+                      >
+                        <span className="text-xs">
+                          {expandedSections.browsers
+                            ? `Show less (${DEFAULT_VISIBLE})`
+                            : `Show all (${breakdown.browsers.length})`}
+                        </span>
+                        <svg
+                          className={`w-4 h-4 transition-transform ${
+                            expandedSections.browsers ? 'rotate-180' : ''
+                          }`}
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M19 9l-7 7-7-7"
+                          />
+                        </svg>
+                      </button>
+                    )}
+                </div>
                 {breakdown?.browsers && breakdown.browsers.length > 0 ? (
                   <div className="space-y-3">
-                    {breakdown.browsers.slice(0, 5).map((browser, index) => {
+                    {(expandedSections.browsers
+                      ? breakdown.browsers
+                      : breakdown.browsers.slice(0, DEFAULT_VISIBLE)
+                    ).map((browser, index) => {
                       const percentage =
                         overview?.pageviews_total > 0
                           ? (
