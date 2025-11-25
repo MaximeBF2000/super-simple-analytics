@@ -5,7 +5,7 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ResponsiveContainer,
+  ResponsiveContainer
 } from 'recharts'
 import { parseUTCDate } from '../utils/dateFormat.js'
 
@@ -20,28 +20,24 @@ export function TrafficLineChart({ data }) {
 
   // Détecter si les données sont par heure ou par jour
   // Le format par heure est "YYYY-MM-DD HH:MM:SS", par jour c'est "YYYY-MM-DD"
-  const isHourly = data.length > 0 && data[0].date.includes(' ') && data[0].date.split(' ')[1]
-  
-  // Debug: log les données pour vérifier le format
-  if (process.env.NODE_ENV === 'development') {
-    console.log('[TrafficLineChart] Data:', data, 'isHourly:', isHourly)
-  }
+  const isHourly =
+    data.length > 0 && data[0].date.includes(' ') && data[0].date.split(' ')[1]
 
   // Formater les dates pour l'affichage
   // Les dates viennent du backend en UTC (format SQL "YYYY-MM-DD HH:MM:SS")
   // On les parse comme UTC puis on les affiche en local timezone
-  const formattedData = data.map((item) => {
+  const formattedData = data.map(item => {
     const date = parseUTCDate(item.date)
-    
+
     // Vérifier que la date est valide
     if (!date || isNaN(date.getTime())) {
       console.warn('Invalid date:', item.date, item)
       return {
         ...item,
-        dateFormatted: '-',
+        dateFormatted: '-'
       }
     }
-    
+
     let dateFormatted
 
     if (isHourly) {
@@ -50,26 +46,30 @@ export function TrafficLineChart({ data }) {
         month: 'short',
         day: 'numeric',
         hour: '2-digit',
-        minute: '2-digit',
+        minute: '2-digit'
       })
     } else {
       // Format pour les jours : "Jan 15"
       dateFormatted = date.toLocaleDateString('en-US', {
         month: 'short',
-        day: 'numeric',
+        day: 'numeric'
       })
     }
 
     return {
       ...item,
-      dateFormatted,
+      dateFormatted
     }
   })
 
   return (
     <ResponsiveContainer width="100%" height={300}>
       <LineChart data={formattedData}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" className="dark:stroke-gray-700" />
+        <CartesianGrid
+          strokeDasharray="3 3"
+          stroke="#e5e7eb"
+          className="dark:stroke-gray-700"
+        />
         <XAxis
           dataKey="dateFormatted"
           stroke="#6b7280"
@@ -79,24 +79,29 @@ export function TrafficLineChart({ data }) {
           textAnchor={isHourly ? 'end' : 'middle'}
           height={isHourly ? 80 : 30}
         />
-        <YAxis stroke="#6b7280" className="dark:stroke-gray-400" style={{ fontSize: '12px' }} />
+        <YAxis
+          stroke="#6b7280"
+          className="dark:stroke-gray-400"
+          style={{ fontSize: '12px' }}
+        />
         <Tooltip
           contentStyle={{
             backgroundColor: 'var(--tooltip-bg, #fff)',
             border: '1px solid var(--tooltip-border, #e5e7eb)',
             borderRadius: '6px',
-            color: 'var(--tooltip-text, #000)',
+            color: 'var(--tooltip-text, #000)'
           }}
-          labelFormatter={(value) => `Time: ${value}`}
-          formatter={(value) => [value, 'Pageviews']}
+          labelFormatter={value => `Time: ${value}`}
+          formatter={value => [value, 'Pageviews']}
         />
         <Line
           type="monotone"
           dataKey="pageviews"
           stroke="#3b82f6"
           strokeWidth={2}
-          dot={{ fill: '#3b82f6', r: 4 }}
-          activeDot={{ r: 6 }}
+          dot={false}
+          // dot={{ fill: '#3b82f6', r: 4 }}
+          activeDot={{ fill: '#3b82f6', r: 6 }}
         />
       </LineChart>
     </ResponsiveContainer>
