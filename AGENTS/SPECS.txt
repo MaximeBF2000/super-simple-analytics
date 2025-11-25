@@ -1,49 +1,68 @@
 1. Vision & scope
 
-But : un outil d’analytics minimaliste pour sites web, auto-hébergeable, facile à lancer en local ou sur un VPS, capable d’encaisser ~20k visiteurs (par jour / mois, peu importe, on reste dans l’ordre de grandeur « petit/moyen »).
+Goal: A minimalist analytics tool for websites, self-hostable, easy to run locally or on a VPS, capable of handling ~20k visitors (per day/month, regardless, we stay in the "small/medium" order of magnitude).
 
-Philosophie :
+Philosophy:
 
-Setup ultra simple (git clone, config .env, npm start).
+Ultra-simple setup (git clone, config .env, npm start).
 
-Une seule interface principale : un dashboard par site, clair et lisible.
+Single main interface: a dashboard per site, clear and readable.
 
-Focus sur quelques métriques clés, pas un Google Analytics bis.
+Focus on a few key metrics, not a Google Analytics clone.
 
-Respect de la vie privée (pas besoin de cookies pour une V1, pas de PII).
+Privacy respect (no cookies needed for V1, no PII).
 
-Non-objectifs (V1) :
+Non-goals (V1):
 
-Pas de funnels, pas de heatmaps, pas de events custom complexes.
+No funnels, no heatmaps, no complex custom events.
 
-Pas de multi-tenant ultra avancé, pas de RBAC complexe.
+No advanced multi-tenant, no complex RBAC.
 
-Pas de realtime hardcore (un simple quasi-realtime avec rafraîchissement périodique suffit).
+No hardcore realtime (simple quasi-realtime with periodic refresh is enough).
 
-2. Tech stack proposée
+2. Tech stack
    Backend
 
-Node.js + Express.js
+Node.js + Express.js (ES modules)
 
-SQLite (fichier .db) pour la V1 :
+SQLite (file .db) for V1:
 
-Suffisant pour le volume envisagé si on indexe correctement.
+Sufficient for the expected volume if properly indexed.
 
-Hyper simple à déployer (pas de serveur DB externe).
+Super simple to deploy (no external DB server).
 
-Option V2 : possibilité de migrer vers PostgreSQL ou ClickHouse si besoin.
+Uses sqlite3 with async wrapper.
+
+V2 option: possibility to migrate to PostgreSQL or ClickHouse if needed.
+
+Main dependencies:
+
+- express, helmet, cors, morgan
+- bcrypt (password hashing)
+- jsonwebtoken (JWT auth)
+- express-rate-limit (rate limiting)
+- geoip-lite (geolocation)
+- dotenv (config)
 
 Frontend
 
 React + TailwindCSS + Vite
 
-Shadcn UI / Shadcn Charts
+Recharts (for charts)
 
-3. Modèle de données (MVP)
+Leaflet + react-leaflet (for interactive map)
 
-3.1. Table users (optionnel si auth basique)
+@tanstack/react-query (for data management and caching)
 
-Pour une V1 tu peux même faire un seul utilisateur en config, mais je spécifie la version « propre ».
+React Router DOM (for routing)
+
+Context API (AuthContext, DarkModeContext)
+
+3. Data model (MVP)
+
+3.1. Table users (optional if basic auth)
+
+For V1 you can even have a single user in config, but I specify the "proper" version.
 
 users
 
@@ -59,13 +78,13 @@ sites
 - id (INTEGER, PK, autoincrement)
 - user_id (INTEGER, FK -> users.id)
 - name (TEXT)
-- domain (TEXT) // ex: "example.com"
-- tracking_id (TEXT, unique) // ex: "site_ABC123"
+- domain (TEXT) // e.g.: "example.com"
+- tracking_id (TEXT, unique) // e.g.: "site_ABC123"
 - created_at (DATETIME)
 
   3.3. Table pageviews
 
-On va faire ultra simple : une ligne = un hit.
+We'll keep it ultra simple: one row = one hit.
 
 pageviews
 
@@ -73,349 +92,580 @@ pageviews
 - site_id (INTEGER, FK -> sites.id, index)
 - occurred_at (DATETIME, index)
 - url_path (TEXT, index) // "/pricing"
-- referrer (TEXT) // brut
+- referrer (TEXT) // raw
 - referrer_domain (TEXT, index) // "google.com"
 - user_agent (TEXT)
 - device_type (TEXT) // "mobile", "desktop", "tablet", "unknown"
-- country (TEXT, nullable) // optionnel, si ajouté plus tard via lookup
-- session_id (TEXT, nullable) // généré côté client (localStorage) ou token "visite"
-- is_unique_session (INTEGER 0/1) // marquer le premier hit de la session
-- ip_hash (TEXT, nullable) // hash IP+UA+jour pour uniques journaliers (non ré-identifiable)
+- os (TEXT) // "Windows 10/11", "macOS 14.0", "iOS 17.0", "Android 13", etc.
+- browser (TEXT) // "Chrome 120", "Firefox 121", "Safari", etc.
+- country (TEXT, nullable) // derived from geoip
+- session_id (TEXT, nullable, index) // generated client-side (localStorage) with 30min TTL
+- visitor_id (TEXT, nullable, index) // persistent ID stored in localStorage
+- session_started_at (DATETIME, nullable) // ISO timestamp of session start
+- language (TEXT, nullable) // "en-US", "fr-FR", etc.
+- timezone (TEXT, nullable) // "Europe/Paris", "America/New_York", etc.
+- timezone_offset (INTEGER, nullable) // offset in minutes
+- screen_width (INTEGER, nullable) // screen width in pixels
+- screen_height (INTEGER, nullable) // screen height in pixels
+- is_unique_session (INTEGER 0/1) // mark first hit of session
+- ip_hash (TEXT, nullable) // hash IP+UA+day for daily uniques (non re-identifiable)
+- ip_country (TEXT, nullable) // country from geoip-lite
+- ip_region (TEXT, nullable) // region from geoip-lite
+- ip_city (TEXT, nullable) // city from geoip-lite
+- latitude (REAL, nullable) // latitude from geoip-lite
+- longitude (REAL, nullable) // longitude from geoip-lite
 
-Remarque :
+Note:
 
-On commence sans table sessions pour garder le schema simple.
+We start without a sessions table to keep the schema simple.
 
-Les métriques agrégées sont calculées par des requêtes SQL (avec index sur site_id, occurred_at, url_path, referrer_domain).
+Aggregated metrics are calculated via SQL queries.
 
-4. Fonctionnalités (MVP)
-   4.1. Côté tracking
+Indexes created:
+- idx_pageviews_site_occurred (site_id, occurred_at)
+- idx_pageviews_site_url (site_id, url_path)
+- idx_pageviews_site_referrer (site_id, referrer_domain)
+- idx_pageviews_site_session (site_id, session_id)
+- idx_pageviews_site_visitor (site_id, visitor_id)
 
-Snippet JS à inclure sur le site :
+4. Features (MVP)
+   4.1. Tracking side
+
+JS snippet to include on the site:
 
 Type <script src="https://your-analytics.com/tracker.js" data-tracking-id="site_ABC123" defer></script>
 
-Le script envoie un POST /collect avec :
+The script sends a POST /collect with:
 
-tracking_id
+tracking_id (required)
 
-url_path
+url_path (path + query string)
 
-referrer
+referrer (full referrer URL)
 
-user_agent (envoyé automatiquement via header, mais peut être recopié si tu veux)
+session_id (generated client-side, stored in localStorage with 30 minute TTL)
 
-un session_id stocké dans localStorage (ou généré à chaque visite pour simplifier)
+visitor_id (persistent ID stored in localStorage, reused on each visit)
 
-Pas de cookies obligatoires (ou alors un simple localStorage anonyme).
+session_started_at (ISO timestamp of session start)
 
-4.2. Dashboard global / par site
+language (navigator.language)
 
-Pour chaque site :
+timezone (Intl.DateTimeFormat().resolvedOptions().timeZone)
 
-Vue principale :
+timezone_offset (new Date().getTimezoneOffset())
 
-Sélecteur de période : Aujourd’hui / 7 derniers jours / 30 jours / custom.
+screen_width (window.screen.width)
 
-KPIs en haut :
+screen_height (window.screen.height)
 
-Vues de page totales
+Metadata extracted server-side:
 
-« Sessions » (approximées) / « visits »
+user_agent (from req.headers['user-agent'])
 
-Visiteurs (uniques approx.)
+IP (from req.ip or x-forwarded-for, hashed immediately)
 
-Pages / visite (pageviews / sessions)
+device_type, os, browser (user-agent parsing)
 
-Graphique (line chart) :
+referrer_domain (extraction from referrer)
 
-Une série : pageviews (par jour ou heure selon plage)
+geoip (country, region, city, latitude, longitude via geoip-lite)
 
-Top pages (tableau) :
+No cookies required: everything is stored in localStorage.
+
+4.2. Global / per-site dashboard
+
+For each site:
+
+Main view:
+
+Period selector: Today / Last 7 days / Last 30 days / custom.
+
+KPIs at top:
+
+Total pageviews
+
+"Sessions" (approximated) / "visits"
+
+Visitors (unique approx.)
+
+Unique pages / session (average of distinct pages per session)
+
+Chart (line chart):
+
+One series: pageviews (by hour if period ≤ 48h, otherwise by day)
+
+Top pages (table):
 
 URL path
 
 Views
 
-% du total
+% of total
 
-Top referrers (tableau) :
+Option to group pages with query params or display separately
 
-Domaine referrer
+Top referrers (table):
+
+Referrer domain (includes "Direct" for NULL referrers)
 
 Views
 
-Device breakdown :
+Device breakdown:
 
-Desktop / Mobile / Tablet (pie chart ou simple barres)
+Desktop / Mobile / Tablet (bar chart)
 
-Interactive 3D World map (Three.js ?)
+OS breakdown:
 
-Gestion des sites :
+Distribution by OS (Windows, macOS, Linux, iOS, Android, etc.)
 
-Liste des sites de l’utilisateur
+Browser breakdown:
 
-Bouton « Ajouter un site » (nom, domain)
+Distribution by browser (Chrome, Firefox, Safari, Edge, etc.)
 
-Affichage du tracking_id et du snippet à copier/coller
+Countries breakdown:
 
-4.3. Authentification (simple)
+Distribution by country (from geoip)
 
-Login par email + mot de passe.
+Map view (dedicated page):
 
-Une seule organisation, pas de partage de compte dans un premier temps.
+Interactive world map (Leaflet) with markers for each geolocated pageview
 
-5. API backend
-   5.1. Endpoints publics
+Display details on hover (city, country, device, OS, browser, timestamp)
+
+Events view (dedicated page):
+
+Paginated list of all events (pageviews) with filters:
+
+- Date range
+- Device type
+- OS
+- Location (city or country)
+- Visitor ID
+
+Display full details of each event
+
+Site management:
+
+List of user's sites
+
+"Add Site" button (name, domain)
+
+Display tracking_id and snippet to copy/paste
+
+4.3. Authentication (simple)
+
+Login with email + password.
+
+Single organization, no account sharing initially.
+
+5. Backend API
+   5.1. Public endpoints
    POST /collect
 
-But : endpoint appelé par le script de tracking.
+Purpose: endpoint called by the tracking script.
 
-Input (JSON) :
+Input (JSON):
 
-tracking_id (string, obligatoire)
+tracking_id (string, required)
 
-url ou path (string)
+url_path (string)
 
 referrer (string | null)
 
-session_id (string | null)
+session_id (string, required)
 
-Métadonnées extraites sur le serveur :
+visitor_id (string, required)
 
-user_agent depuis req.headers['user-agent']
+session_started_at (string ISO datetime | null)
 
-IP depuis req.ip (hashée si besoin)
+language (string | null)
 
-Output : 204 No Content ou 200 OK.
+timezone (string | null)
 
-Sécurité :
+timezone_offset (integer | null)
 
-Rate limit par IP.
+screen_width (integer | null)
 
-Vérifier que tracking_id existe & actif.
+screen_height (integer | null)
 
-Option d’ignorer les hits venant de localhost ou d’adresses admin.
+Metadata extracted server-side:
+
+user_agent from req.headers['user-agent']
+
+IP from req.ip or x-forwarded-for (hashed immediately with SHA256)
+
+device_type, os, browser (user-agent parsing via heuristics)
+
+referrer_domain (extraction from referrer)
+
+geoip (country, region, city, latitude, longitude via geoip-lite)
+
+Output: 204 No Content (always, even on error to not reveal info)
+
+Security:
+
+Rate limit: 100 requests per IP per minute (express-rate-limit)
+
+Verify that tracking_id exists & active
+
+Client data validation (value sanitization)
+
+IP never stored in clear, only hashed (IP + UA + date)
 
 GET /tracker.js
 
-Renvoie le script JS minimal qui :
+Returns the minimal JS script that:
 
-Récupère le data-tracking-id de la balise script.
+Retrieves the data-tracking-id from the script tag.
 
-Envoie les infos à /collect.
+Sends info to /collect.
 
-Gère un session_id en localStorage.
+Manages a session_id in localStorage.
 
-5.2. Endpoints privés (auth requise)
+5.2. Private endpoints (auth required)
 
-Tous sous /api.
+All under /api.
 
 Auth
 
-POST /api/login
+POST /api/auth/login
 
-Body : email, password
+Body: email, password
 
-Retour : token JWT ou session cookie.
+Return: JWT token or session cookie.
 
-POST /api/logout
+POST /api/auth/logout
 
-(ou session via cookie/express-session si tu veux éviter JWT.)
+Client-side logout (remove token from localStorage).
+
+JWT is stateless, so no blacklist needed in V1.
 
 Sites
 
-GET /api/sites
+GET /api/sites → list all user's sites
 
-POST /api/sites (nom, domain) → crée un site + tracking_id
+POST /api/sites (name, domain) → create a site + auto-generated tracking_id
 
-GET /api/sites/:id
+GET /api/sites/:id → retrieve a specific site
 
-DELETE /api/sites/:id (optionnel V1)
+PUT /api/sites/:id (name, domain) → update a site
+
+DELETE /api/sites/:id → delete a site
 
 Stats
 
-Pour simplifier, 2 gros endpoints suffisent :
+To simplify, 2 main endpoints suffice:
 
-GET /api/sites/:id/stats/overview?from=YYYY-MM-DD&to=YYYY-MM-DD
+GET /api/sites/:id/stats/overview?from=YYYY-MM-DDTHH:mm:ss&to=YYYY-MM-DDTHH:mm:ss
 
-Retour :
+Return:
 
-pageviews_total
+pageviews_total (integer)
 
-sessions_total
+sessions_total (integer, SUM of is_unique_session)
 
-visitors_total
+visitors_total (integer, COUNT DISTINCT visitor_id)
+
+unique_pages_per_session (real, average of distinct pages per session)
 
 timeseries (array { date, pageviews })
 
+  - By hour if period ≤ 48h
+  - By day otherwise
+
 GET /api/sites/:id/stats/breakdown?from=...&to=...
 
-Retour :
+Return:
 
-top_pages: [{ path, views }]
+top_pages: [{ path, views }] (limited to 50)
 
-top_referrers: [{ referrer_domain, views }]
+top_referrers: [{ referrer_domain, views }] (limited to 50, includes "Direct")
 
 devices: [{ type, views }]
 
-éventuellement countries: [{ country, views }]
+os: [{ name, views }] (limited to 20)
 
-6. Logique de calcul (simplifiée)
+browsers: [{ name, views }] (limited to 20)
+
+countries: [{ country, views }] (limited to 50)
+
+GET /api/sites/:id/stats/map?from=...&to=...
+
+Return:
+
+locations: [{ latitude, longitude, city, country, region, device_type, os, browser, occurred_at, url_path, visitor_id }]
+
+  - Only pageviews with non-null latitude/longitude
+
+GET /api/sites/:id/events?page=1&limit=50&from=...&to=...&device_type=...&os=...&location=...&visitor_id=...
+
+Return:
+
+events: [{ id, occurred_at, url_path, referrer, referrer_domain, device_type, os, browser, session_id, visitor_id, is_unique_session, ip_city, ip_country }]
+
+pagination: { page, limit, total, totalPages }
+
+6. Calculation logic (implemented)
    6.1. Sessions
 
-Approche simple V1 : session = session_id unique fourni par le client (stocké dans localStorage).
+Approach: session = unique session_id provided by client, stored in localStorage with 30 minute TTL.
 
-Lors de l’arrivée d’un pageview :
+When a pageview arrives:
 
-Si session_id pas dans la DB pour ce site, sur la journée en cours → is_unique_session = 1.
+Check if session_id already exists in DB for this site (any period, not limited to the day).
 
-Sinon is_unique_session = 0.
+If no existing row with this (site_id, session_id) → is_unique_session = 1.
 
-Les sessions totales pour une période = SUM(is_unique_session).
+Otherwise is_unique_session = 0.
 
-Tu peux aussi ajouter un champ session_started_at si tu passes à une vraie table sessions plus tard, mais c’est pas obligatoire au départ.
+Total sessions for a period = SUM(is_unique_session).
 
-6.2. Visiteurs uniques
+The session_started_at field is stored client-side and sent to server.
 
-Deux options :
+6.2. Unique visitors
 
-Ultra simple : considérer session_id comme pseudo-visiteur → uniques = nombres de session_id distincts.
+Implementation: COUNT(DISTINCT visitor_id) over the period.
 
-Plus privacy-friendly : ip_hash = hash(IP + userAgent + date) → uniques journaliers = distincts de ip_hash.
+The visitor_id is a persistent ID stored in localStorage client-side (format: vis_<timestamp>_<random>).
 
-Pour la V1, tu peux utiliser (1) pour éviter de toucher aux IPs côté serveur.
+It is reused on each visit on the same device/browser.
 
-7. Interface utilisateur (UI / UX)
-   7.1. Layout général
+6.3. IP Hashing (privacy)
 
-Sidebar gauche :
+IP is hashed immediately server-side with SHA256:
 
-Logo mini
+hash = SHA256(IP + userAgent + day)
 
-Liste des sites (nom)
+The hash is stored in ip_hash, never the clear IP.
 
-Bouton « + Nouveau site »
+Can be used for more precise unique visitor calculations if needed.
 
-Bouton logout
+6.4. Geolocation
 
-Zone principale :
+Uses geoip-lite (local database, no external API).
 
-Header : nom du site, sélecteur de période (dropdown), date range picker.
+Extraction from IP (before hashing):
 
-3–4 cartes KPI en haut.
+- ip_country (ISO country code)
+- ip_region (region/state)
+- ip_city (city)
+- latitude, longitude (approximate coordinates)
 
-Graphique central (line chart).
+Stored in corresponding columns of pageviews.
 
-Deux/trois blocs en bas :
+7. User interface (UI / UX)
+   7.1. General layout
 
-Top pages (table)
+Left sidebar:
 
-Top referrers (table)
+Mini logo
 
-Device breakdown (bar chart ou pie)
+List of sites (name) - clickable to navigate
 
-7.2. Design (avec Tailwind)
+"Add Site" button
 
-Palette très minimaliste (fond gris clair, cartes blanches, typographie sobre).
+Logout button
 
-Utiliser Tailwind pour :
+Dark mode support (toggle)
+
+Main area:
+
+Header: site name, period selector (dropdown), date range picker, button to show tracking snippet
+
+4 KPI cards at top:
+
+- Total pageviews
+- Total sessions
+- Unique visitors
+- Unique pages / session
+
+Central chart (line chart): pageviews by hour/day according to period
+
+Breakdown sections (expandable):
+
+- Top pages (table with %)
+- Top referrers (table)
+- Device breakdown (bar chart)
+- OS breakdown (bar chart)
+- Browser breakdown (bar chart)
+- Countries breakdown (bar chart)
+
+Navigation to:
+
+- Events view (/:siteId/events) - paginated list with filters
+- Map view (/:siteId/map) - interactive world map
+
+7.2. Design (with Tailwind)
+
+Very minimalist palette (light gray background, white cards, sober typography).
+
+Use Tailwind for:
 
 Layout (flex, grid)
 
 Typography
 
-Cards, bordures, ombres légères.
+Cards, borders, light shadows.
 
 8. Performance & scaling
 
-Pour jusqu’à ~20k utilisateurs :
+For up to ~20k users:
 
-Écriture :
+Writing:
 
-Si on part sur 1–2 hits par page, et un trafic modéré, SQLite tient largement.
+If we assume 1–2 hits per page, and moderate traffic, SQLite handles it easily.
 
-Index essentiels :
+Essential indexes:
 
-pageviews(site_id, occurred_at)
+idx_pageviews_site_occurred (site_id, occurred_at)
 
-pageviews(site_id, url_path)
+idx_pageviews_site_url (site_id, url_path)
 
-pageviews(site_id, referrer_domain)
+idx_pageviews_site_referrer (site_id, referrer_domain)
 
-Lecture :
+idx_pageviews_site_session (site_id, session_id)
 
-Agrégations par jour : SQL GROUP BY date(occurred_at).
+idx_pageviews_site_visitor (site_id, visitor_id)
 
-Tu peux éventuellement :
+idx_sites_user_id (user_id) on sites table
 
-Limiter la période max (ex: 1 an).
+Reading:
 
-Paginer/réduire les top lists (top 50 pages max).
+Daily aggregations: SQL GROUP BY date(occurred_at).
 
-Archiving (optionnel) :
+You can optionally:
 
-Après X mois, possibilité de compresser/archiver les données dans une autre table.
+Limit max period (e.g.: 1 year).
 
-9. Sécurité & privacy (MVP)
+Paginate/reduce top lists (max 50 pages).
 
-HTTPS recommandé (mais dépend de ton setup VPS).
+Archiving (optional):
 
-Pas de stockage d’IP en clair.
+After X months, possibility to compress/archive data in another table.
 
-Pas de PII : ne pas remonter d’e-mail, nom utilisateur, etc.
+9. Security & privacy (MVP)
 
-CORS : autoriser seulement le POST /collect depuis n’importe quelle origin (contrôlé via tracking_id).
+HTTPS recommended (but depends on your VPS setup).
 
-Rate limiting sur /collect pour éviter les abus.
+No clear IP storage.
 
-10. Déploiement & setup
-    10.1. En local
+No PII: don't collect email, username, etc.
 
-git clone ...
+CORS: allow POST /collect from any origin (controlled via tracking_id).
 
-cp .env.example .env
+Rate limiting on /collect to prevent abuse.
+
+10. Deployment & setup
+    10.1. Local
+
+Backend:
+
+cd backend
 
 npm install
 
-npm run dev (nodemon)
+cp ../.env.example ../.env (edit with your values)
 
-Le serveur :
+npm run dev (uses node --watch, no need for nodemon)
 
-Lance Express
+The server:
 
-Crée le fichier analytics.db si non existant
+Launches Express on configured port (default: 4000)
 
-Exécute les migrations (création des tables)
+Creates analytics.db file if non-existent
+
+Runs migrations automatically (table + column creation)
+
+Seeds an admin user if users table is empty
+
+Frontend:
+
+cd frontend
+
+npm install
+
+npm run dev (Vite on port 5173 by default)
 
 10.2. VPS
 
-Node LTS + npm install --production
+Backend:
 
-pm2 start server.js
+Node.js LTS (18+) + npm install --production
 
-SQLite : fichier analytics.db sur disque.
+pm2 start src/server.js --name analytics-backend
 
-Proxy nginx en front (TLS, reverse proxy → Node).
+SQLite: analytics.db file on disk (backup recommended)
 
-11. Roadmap possible après la V1
+Frontend:
 
-Vue « Live » (et/ou rafraîchissement auto toutes les X secondes).
+npm run build
 
-Événements custom (trackEvent("signup")).
+Serve dist/ folder via nginx or static server
 
-Multi-user plus poussé (inviter un utilisateur sur un site).
+Nginx proxy in front (TLS, reverse proxy → Node backend)
 
-Export CSV / API token.
+10.3. Useful scripts
 
-Intégration d’un système de tags pour les pages (groupes / sections).
+Backend:
 
-Si tu veux, prochaine étape je peux te faire :
+npm run seed-db {tracking_id} {number_of_pageviews} - seed DB with test data
 
-La structure exacte des tables en SQL (pour SQLite).
+npm run clear-db - clear analytics.db file
 
-Le design des routes Express (avec signatures).
+11. Implemented features (beyond MVP)
 
-Le contenu du tracker JS minimal.
+11.1. Advanced tracking
 
-Dis-moi ce que tu veux attaquer en premier et on passe en mode code.
+- Persistent Visitor ID (localStorage)
+- Session management with 30 minute TTL
+- Client context collection (language, timezone, screen dimensions)
+- Detailed OS and browser detection (not just device_type)
+- Geolocation via geoip-lite (country, region, city, coordinates)
+- IP hashing for privacy (SHA256)
+
+11.2. Enhanced dashboard
+
+- "Unique pages / session" metric
+- Adaptive timeseries (hour if ≤48h, day otherwise)
+- OS and Browser breakdowns
+- Countries breakdown
+- Option to group pages with query params
+
+11.3. New views
+
+- Map view: interactive world map with Leaflet
+- Events view: paginated list with advanced filters (device, OS, location, visitor ID, date range)
+
+11.4. UX improvements
+
+- Dark mode support
+- Expandable sections in dashboard
+- Date range picker with preset options
+- Tracking snippet display in dashboard
+
+11.5. Enhanced API
+
+- PUT /api/sites/:id (site update)
+- GET /api/sites/:id/stats/map (map data)
+- GET /api/sites/:id/events (paginated list with filters)
+
+12. Possible roadmap after V1
+
+"Live" view (and/or auto refresh every X seconds).
+
+Custom events (trackEvent("signup")).
+
+More advanced multi-user (invite user to a site).
+
+CSV export / API token.
+
+Integration of a tagging system for pages (groups / sections).
+
+Map improvements (clustering, heatmap, etc.).
+
+Advanced filters in dashboard (by country, device, etc.).
+
+Period comparisons (vs previous period).
+
+Alerts (notifications if abnormal traffic).
