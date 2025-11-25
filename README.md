@@ -2,6 +2,8 @@
 
 Une application web d'analytics minimaliste pour sites web, auto-hébergeable, facile à lancer en local ou sur un VPS.
 
+![SuperSimpleAnalytics](./frontend/public/assets/dashboard_screenshot.png)
+
 ## Prérequis
 
 - Node.js LTS (v18 ou supérieur) - Le mode watch intégré nécessite Node.js 18+
@@ -53,6 +55,11 @@ Copiez `.env.example` vers `.env` à la racine du projet et configurez les varia
 
 - `npm run dev` : Lance le serveur de développement Vite
 - `npm run build` : Build de production
+
+### Database
+
+- `npm run seed-db {site_tracking_id} {number_of_pageviews}` : Seed la base de données avec des données de test
+- `npm run clear-db` : Efface la base de données
 
 ## Structure du projet
 
