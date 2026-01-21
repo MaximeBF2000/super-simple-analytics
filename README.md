@@ -199,7 +199,7 @@ Copy `.env.example` to `.env` at the project root and configure:
 
 ## License
 
-Momentum is a proprietary, closed-source application.
+SuperSimpleAnalytics is a proprietary, closed-source application.
 
 Commercial use, distribution, or sublicensing is strictly prohibited
 without prior written permission from the copyright holder.
