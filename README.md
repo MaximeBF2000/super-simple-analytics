@@ -199,8 +199,9 @@ Copy `.env.example` to `.env` at the project root and configure:
 
 ## License
 
-[Add your license here]
+Momentum is a proprietary, closed-source application.
 
-## Contributing
+Commercial use, distribution, or sublicensing is strictly prohibited
+without prior written permission from the copyright holder.
 
-[Add contribution guidelines here]
+All rights reserved.
