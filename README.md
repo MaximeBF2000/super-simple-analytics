@@ -1,5 +1,9 @@
 # SuperSimpleAnalytics
 
+[![SuperSimpleAnalytics launch video (click to watch with sound)](marketing/product-video/super-simple-analytics-preview.webp)](marketing/product-video/super-simple-analytics-launch.mp4)
+
+<p align="center"><a href="marketing/product-video/super-simple-analytics-launch.mp4">▶ Watch the full video with sound</a></p>
+
 Self-hosted web analytics with no cookies. One script tag, one SQLite file, one small dashboard.
 
 ![Dashboard: traffic, top pages, referrers, devices and browsers](docs/screenshots/dashboard-full.png)
